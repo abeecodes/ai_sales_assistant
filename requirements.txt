@@ -1,0 +1,42 @@
+# API and configuration
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.8,<3.0
+pydantic-settings>=2.4,<3.0
+python-dotenv>=1.0,<2.0
+
+# Frontend
+streamlit>=1.38,<2.0
+
+# Scraping and document retrieval
+httpx>=0.27,<1.0
+beautifulsoup4>=4.12,<5.0
+lxml>=5.3,<7.0
+pymupdf>=1.24,<2.0
+
+# Database: PostgreSQL + pgvector
+sqlalchemy[asyncio]>=2.0,<3.0
+asyncpg>=0.29,<1.0
+psycopg[binary]>=3.2,<4.0
+pgvector>=0.3,<1.0
+alembic>=1.13,<2.0
+
+# Cache and background processing
+redis>=5.0,<7.0
+celery[redis]>=5.4,<6.0
+
+# LLM and orchestration
+groq>=0.11,<1.0
+langgraph>=0.2,<2.0
+langchain-core>=0.3,<2.0
+langchain-groq>=0.2,<1.0
+
+# Hugging Face embeddings
+sentence-transformers>=3.0,<6.0
+
+# Reliability, validation and testing
+tenacity>=9.0,<10.0
+pytest>=8.0,<9.0
+pytest-asyncio>=0.24,<2.0
+ruff>=0.6,<1.0
+mypy>=1.11,<2.0
