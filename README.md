@@ -1,40 +1,40 @@
-# AI Sales Assistant
+# Dubai Business Setup AI Sales Assistant
 
-An AI-powered knowledge and sales assistance platform designed to help users understand Dubai business formation, licensing, regulatory requirements, documentation and business setup services.
+An AI-powered knowledge ingestion and sales assistance platform designed to help customers understand Dubai business formation, licensing, regulatory requirements, documentation and business setup services.
 
-The project aims to transform information from business setup websites into a structured, searchable and continuously maintainable knowledge base. This knowledge will eventually power an intelligent sales assistant capable of understanding customer requirements, identifying suitable business setup services and guiding customers through the necessary prerequisites.
+The project transforms information from approved business setup websites into a structured, versioned and searchable knowledge base. This knowledge will eventually power an intelligent sales assistant capable of understanding customer requirements, identifying relevant business setup services and guiding customers through the necessary prerequisites.
 
-**Current development stage:** Offline Website Ingestion Pipeline
+**Current development stage:** Website ingestion, document chunking and vector embedding generation.
 
 ---
 
 ## 1. Project Overview
 
-Dubai has multiple business jurisdictions, licensing authorities, free zones and regulatory requirements. Understanding the correct business setup process often requires navigating large amounts of information distributed across websites, service pages and documents.
+Dubai has multiple business jurisdictions, licensing authorities, free zones and regulatory requirements. Understanding the correct business setup process often requires navigating large amounts of information distributed across websites and documents.
 
 This project aims to address that problem by developing an AI-powered assistant that can:
 
-- Collect and process information from approved business setup websites.
+- Collect information from approved business setup websites.
 - Extract services, requirements, eligibility conditions and supporting information.
 - Convert unstructured website content into structured knowledge.
-- Use semantic search and retrieval-augmented generation (RAG) to retrieve relevant information.
-- Identify the questions required to understand a customer's business requirements.
+- Maintain historical versions of website information.
+- Generate semantic embeddings and retrieve relevant information.
+- Identify questions required to understand customer requirements.
 - Guide customers through the business setup process.
-- Maintain an admin-controlled knowledge approval workflow.
+- Maintain an administrator-controlled knowledge approval workflow.
 
-The system is being developed using a modular architecture, separating data ingestion, knowledge processing, AI orchestration, APIs and administrative interfaces.
+The application follows a modular architecture, separating scraping, ingestion, database infrastructure, embeddings, AI workflows, APIs and administrative interfaces.
 
 ## 2. Project Objectives
 
-The primary objectives are:
-
 1. **Automated Knowledge Collection:** Crawl approved websites and collect relevant HTML pages and linked documents.
 2. **Structured Information Extraction:** Extract meaningful content while preserving headings, paragraphs, lists, tables and source references.
-3. **Knowledge Versioning:** Detect content changes and maintain historical versions of documents.
-4. **Semantic Knowledge Retrieval:** Generate vector embeddings and store them for semantic search.
-5. **AI-Based Knowledge Discovery:** Identify services, prerequisites, regulatory conditions, documentation requirements and customer-answerable questions.
-6. **Human-in-the-Loop Validation:** Require administrator approval before discovered knowledge becomes available to the assistant.
-7. **Intelligent Customer Assistance:** Eventually use approved knowledge to answer customer questions and guide business setup decisions.
+3. **Knowledge Versioning:** Detect content changes and maintain historical document versions.
+4. **Document Chunking:** Split extracted content into manageable, context-preserving chunks.
+5. **Semantic Knowledge Retrieval:** Generate vector embeddings and store them in PostgreSQL using pgvector.
+6. **AI-Based Knowledge Discovery:** Identify services, prerequisites, regulatory conditions, documentation requirements and customer-answerable questions.
+7. **Human-in-the-Loop Validation:** Require administrator approval before discovered knowledge becomes available to the assistant.
+8. **Intelligent Customer Assistance:** Use approved knowledge to answer questions and guide customers through business setup decisions.
 
 ## 3. Technology Stack
 
@@ -44,16 +44,16 @@ The primary objectives are:
 | Backend API | FastAPI |
 | Administrative interface | Streamlit |
 | Web scraping | HTTPX, BeautifulSoup |
-| Browser automation (when required) | Playwright |
+| Browser automation when required | Playwright |
 | Database | PostgreSQL 16 |
-| Vector database | pgvector |
+| Vector storage | pgvector |
 | ORM | SQLAlchemy 2.x |
 | Database migrations | Alembic |
-| Cache and session storage | Redis |
-| Background processing | Celery |
-| Task scheduling | Celery Beat |
-| LLM provider | Groq |
-| AI orchestration | LangGraph |
+| Cache and message broker | Redis |
+| Background processing | Celery (planned integration) |
+| Task scheduling | Celery Beat (planned integration) |
+| LLM provider | Groq (planned integration) |
+| AI orchestration | LangGraph (planned integration) |
 | Embedding models | Hugging Face / Sentence Transformers |
 | Testing | Pytest |
 | Containerization | Docker Compose |
@@ -62,58 +62,73 @@ The primary objectives are:
 
 The application follows a modular monolith architecture with clearly separated responsibilities.
 
-### High-level architecture
+### Current ingestion and indexing architecture
 
 ```text
-                 APPROVED WEBSITE
-                        |
-                        v
-                WEBSITE CRAWLER
-                        |
-             +----------+----------+
-             |                     |
-             v                     v
-         HTML PAGES           LINKED PDFs
-             |                     |
-             v                     v
-           CONTENT EXTRACTION
-                        |
-                        v
-              NORMALIZATION
-                        |
-                        v
-              CONTENT HASHING
-                        |
-                        v
-              VERSION MANAGEMENT
-                        |
-                        v
-                POSTGRESQL
-                        |
-                        v
+             APPROVED WEBSITE
+                     |
+                     v
+              WEBSITE CRAWLER
+                     |
+                     v
+             INTERNAL LINK DISCOVERY
+                     |
+                     v
+              HTML CONTENT EXTRACTION
+                     |
+                     v
+                NORMALIZATION
+                     |
+                     v
+                CONTENT HASHING
+                     |
+                     v
+              DOCUMENT VERSIONING
+                     |
+                     v
+                 POSTGRESQL
+                     |
+                     v
               DOCUMENT CHUNKING
-                        |
-                        v
-              EMBEDDING GENERATION
-                        |
-                        v
-                 PGVECTOR
-                        |
-                        v
-             AI KNOWLEDGE DISCOVERY
-                  (Groq + LangGraph)
-                        |
-                        v
-              KNOWLEDGE PROPOSALS
-                        |
-                        v
-                ADMIN APPROVAL
-                        |
-                        v
-              APPROVED KNOWLEDGE
-                        |
-                        v
-             FUTURE CUSTOMER ASSISTANT
+                     |
+                     v
+             EMBEDDING GENERATION
+                     |
+                     v
+               PGVECTOR STORAGE
+                     |
+                     v
+            INDEXED KNOWLEDGE BASE
+```
+
+### Planned AI knowledge discovery architecture
+
+```text
+            INDEXED KNOWLEDGE BASE
+                     |
+                     v
+             SEMANTIC RETRIEVAL
+                     |
+                     v
+              AI KNOWLEDGE DISCOVERY
+                  GROQ + LANGGRAPH
+                     |
+                     v
+               KNOWLEDGE PROPOSALS
+                     |
+                     v
+                ADMIN REVIEW
+                     |
+              +------+------+
+              |             |
+              v             v
+           APPROVED      REJECTED
+              |
+              v
+        APPROVED KNOWLEDGE
+              |
+              v
+      CUSTOMER-FACING AI ASSISTANT
 ```
 
 ### Architectural principles
@@ -123,13 +138,15 @@ The application follows a modular monolith architecture with clearly separated r
 - Environment-based credential management.
 - Dependency injection.
 - Modular infrastructure and service layers.
-- Provider adapters to support future changes in LLM and embedding providers.
-- Independent testing of individual components.
-- Version-controlled knowledge with explicit approval states.
+- Provider adapters for embedding and LLM integrations.
+- Independent testing of components.
+- Version-controlled knowledge.
+- Human approval before publishing AI-discovered knowledge.
+- Preservation of previously indexed content until a replacement version is successfully indexed.
 
 ## 5. Current Implementation
 
-The initial development milestone focuses on building a reliable offline website ingestion pipeline.
+The first major development milestone focused on creating a reliable website ingestion and indexing pipeline.
 
 ### 5.1 Website crawling
 
@@ -144,11 +161,19 @@ Implemented a recursive website crawler with:
 - HTTP response handling.
 - PDF link discovery.
 - Configurable maximum page count.
-- Request timeout and crawl delay.
+- Configurable request timeout and crawl delay.
 
-The crawler starts from a single approved seed URL and discovers additional pages within the approved hostname.
+The crawler starts from an approved seed URL and discovers additional pages within the approved hostname.
 
-The website root and crawler seed URL are maintained separately.
+The current website being used for ingestion is:
+
+`https://www.inzone.ae`
+
+The initial seed page is:
+
+`https://www.inzone.ae/product/dubai-mainland-company-formation/`
+
+The crawler validates URLs and prevents navigation to unapproved external domains.
 
 ### 5.2 HTML content extraction
 
@@ -167,19 +192,19 @@ The parser removes irrelevant page elements such as scripts, navigation sections
 
 Implemented a normalization module that:
 
-- Normalizes Unicode characters.
+- Normalizes Unicode characters using NFKC.
 - Standardizes whitespace and line endings.
 - Preserves extracted content structure.
 - Normalizes tables, lists and headings.
 - Generates deterministic serialized content.
 
-This provides consistent content for hashing, versioning and future chunking.
+This provides consistent content for hashing, versioning and chunking.
 
 ### 5.4 Content hashing and change detection
 
 SHA-256 hashing is used to identify changes in normalized document content.
 
-The system compares the newly extracted content hash against the latest stored document version.
+The system compares newly extracted content against the latest stored document version.
 
 - Unchanged content does not create a new version.
 - Changed content creates a new document version.
@@ -194,32 +219,117 @@ The ingestion system maintains separate records for:
 - Website pages.
 - Documents.
 - Document versions.
+- Document chunk sets.
 - Document chunks.
 
-This separation allows the same website page to have multiple historical content versions without overwriting previously stored information.
+This separation allows a website page to have multiple historical content versions without overwriting previously stored information.
 
-### 5.6 Database infrastructure
+### 5.6 Chunking
 
-PostgreSQL 16 and pgvector are configured using Docker Compose.
+Implemented a configurable document chunking system.
 
-Redis is also configured for future caching, session management and background task processing.
+The chunker:
+
+- Uses a Hugging Face tokenizer.
+- Splits content according to token count.
+- Uses paragraph-aware chunking.
+- Supports configurable chunk size and overlap.
+- Preserves chunk ordering.
+- Enforces the configured maximum chunk size.
+
+Current default configuration:
+
+| Parameter | Value |
+|---|---:|
+| Chunk size | 500 tokens |
+| Chunk overlap | 50 tokens |
+| Embedding dimensions | 384 |
+| Embedding batch size | 32 |
+
+These settings are configurable and should be adjusted based on retrieval evaluation.
+
+### 5.7 Embedding generation
+
+Implemented a Hugging Face embedding provider using Sentence Transformers.
+
+Current model:
+
+`sentence-transformers/all-MiniLM-L6-v2`
+
+The provider:
+
+- Loads the model lazily.
+- Supports configurable CPU/device selection.
+- Generates normalized embeddings.
+- Processes text in batches.
+- Validates embedding dimensions.
+- Checks for invalid or non-finite embedding values.
+- Returns vectors compatible with the configured pgvector column.
+
+The embedding dimension is 384.
+
+### 5.8 Vector storage
+
+Document embeddings are stored in PostgreSQL using pgvector.
+
+The database includes:
+
+- A 384-dimensional vector column.
+- An HNSW vector index.
+- Cosine similarity indexing.
+- Chunk content hashes.
+- Chunk metadata.
+
+The semantic retrieval service is the next major implementation step.
+
+### 5.9 Chunk-set versioning and indexing freshness
+
+The system distinguishes between:
+
+- `Document.current_version_id`: The latest ingested document version.
+- `Document.indexed_version_id`: The latest successfully indexed document version.
+
+Chunk sets are associated with individual document versions and processing profiles.
+
+Each chunk set stores:
+
+- The document version.
+- A processing profile.
+- A profile hash.
+- An active/inactive state.
+- Its associated document chunks.
+
+This design provides several important guarantees:
+
+1. Reprocessing with the same profile can be skipped when the document is already indexed.
+2. A changed processing profile can generate a new chunk set.
+3. Failed embedding generation does not replace the previous active chunk set.
+4. A stale document version cannot become active if a newer version arrives during processing.
+5. Database transaction failures roll back incomplete indexing changes.
+
+The document's indexed version pointer is updated only after successful indexing.
+
+### 5.10 Database infrastructure
+
+PostgreSQL 16 and pgvector are configured through Docker Compose.
+
+Redis is also configured for future caching and background processing.
 
 SQLAlchemy provides asynchronous database operations, while Alembic manages schema migrations.
 
----
-
 ## 6. Database Structure
 
-The initial database schema contains 15 tables:
+The database contains the following principal tables and structures:
 
 | Table | Responsibility |
 |---|---|
 | `website_sources` | Approved website source configuration |
-| `website_pages` | Discovered website pages and crawl status |
-| `documents` | Logical document records |
-| `document_versions` | Historical document content versions |
-| `document_chunks` | Chunked document content and embeddings |
-| `services` | Discovered business setup services |
+| `website_pages` | Discovered pages and crawl status |
+| `documents` | Logical document records and version pointers |
+| `document_versions` | Historical document content |
+| `document_chunk_sets` | Version-specific processing and indexing sets |
+| `document_chunks` | Chunk content and vector embeddings |
+| `services` | Business setup services |
 | `service_versions` | Historical service versions |
 | `service_requirements` | Prerequisites and requirements |
 | `service_questions` | Customer-answerable questions |
@@ -230,52 +340,70 @@ The initial database schema contains 15 tables:
 | `knowledge_reviews` | Administrator review and approval records |
 | `alembic_version` | Database migration tracking |
 
-The `document_chunks` table uses a 384-dimensional vector column, compatible with the configured `sentence-transformers/all-MiniLM-L6-v2` embedding model.
+### Discovery and approval models
 
-A vector HNSW index is configured for cosine similarity searches.
+The discovery models are implemented in SQLAlchemy.
 
-**Note:** The database schema is established, but chunk generation and embedding storage are not yet implemented in the current ingestion pipeline.
+`DiscoveryRun` records the execution of a discovery process, including its status, LLM provider, model and prompt version.
 
----
+`DiscoveryCandidate` stores proposed services, requirements or questions, along with confidence, validation and review statuses.
+
+`CandidateEvidence` connects a proposed discovery to supporting document chunks.
+
+`KnowledgeReview` records approval, rejection or change requests, including reviewer information and notes.
+
+The database models are implemented, but the complete AI discovery and approval workflows are not yet operational.
 
 ## 7. Project Structure
 
 ```text
 dubai-ai-sales-assistant/
 │
+├── apps/
+│   ├── api/
+│   │   ├── main.py
+│   │   └── __init__.py
+│   │
+│   ├── streamlit/
+│   │   ├── app.py
+│   │   └── __init__.py
+│   │
+│   └── worker/
+│       ├── celery_app.py
+│       └── __init__.py
+│
 ├── alembic/
 │   ├── versions/
 │   ├── env.py
 │   └── script.py.mako
 │
-├── apps/
-│   ├── api/
-│   │   └── main.py
-│   │
-│   ├── streamlit/
-│   │   └── app.py
-│   │
-│   └── worker/
-│       └── celery_app.py
-│
 ├── config/
 │   └── settings.py
 │
+├── prompts/
+│
 ├── scripts/
+│   ├── index_missing_document.py
 │   ├── run_crawler.py
 │   └── run_ingestion.py
 │
 ├── src/
 │   └── sales_assistant/
-│       │
 │       ├── core/
 │       │   └── config.py
 │       │
 │       ├── infrastructure/
 │       │   ├── database/
 │       │   │   ├── models/
+│       │   │   │   ├── discovery.py
+│       │   │   │   ├── knowledge.py
+│       │   │   │   ├── source.py
+│       │   │   │   └── __init__.py
 │       │   │   ├── base.py
 │       │   │   └── session.py
+│       │   │
+│       │   ├── embeddings/
+│       │   │   └── huggingface.py
 │       │   │
 │       │   └── scraping/
 │       │       ├── client.py
@@ -288,6 +416,8 @@ dubai-ai-sales-assistant/
 │       │
 │       └── modules/
 │           └── ingestion/
+│               ├── chunker.py
+│               ├── chunking_service.py
 │               ├── hashing.py
 │               ├── normalizer.py
 │               ├── pipeline.py
@@ -296,44 +426,52 @@ dubai-ai-sales-assistant/
 │
 ├── tests/
 │   ├── infrastructure/
+│   │   ├── embeddings/
 │   │   └── scraping/
 │   ├── integration/
 │   └── modules/
 │       └── ingestion/
 │
+├── .env
 ├── .env.example
 ├── .gitignore
 ├── alembic.ini
+├── crawl_test_results.json
 ├── docker-compose.yml
 ├── pyproject.toml
 ├── requirements.txt
 └── README.md
 ```
 
----
+### Important implementation notes
+
+- `src/sales_assistant/core/config.py` currently contains the central Pydantic settings configuration.
+- `config/settings.py` currently appears to be empty and should not be treated as a second active configuration source.
+- `apps/api/main.py` currently exposes a basic FastAPI health endpoint.
+- `apps/worker/celery_app.py` is a placeholder; Celery integration is pending.
+- `apps/streamlit/app.py` is the Streamlit application entry point; its implementation has not yet been documented.
+- `prompts/` is reserved for future LLM prompt templates.
 
 ## 8. Installation and Setup
 
 ### Prerequisites
 
-Install the following:
+Install:
 
 - Python 3.13
 - Git
 - Docker Desktop
-- PostgreSQL client tools (optional, for direct `psql` access)
+- PostgreSQL client tools (optional)
 
 ### Step 1: Clone the repository
 
-```bash
+```powershell
 git clone https://github.com/abeecodes/ai_sales_assistant.git
 
 cd ai_sales_assistant
 ```
 
 ### Step 2: Create a virtual environment
-
-Windows PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -357,13 +495,21 @@ Create a local `.env` file:
 Copy-Item .env.example .env
 ```
 
-Update the configuration values in `.env`.
+Configure the required values in `.env`.
 
-Important settings include:
+Example configuration:
 
 ```env
+APP_NAME="Dubai Business Setup AI Sales Assistant"
 APP_ENV=development
-DEBUG=false
+DEBUG=true
+
+SOURCE_WEBSITE_URL=https://www.inzone.ae/product/dubai-mainland-company-formation/
+
+SCRAPER_USER_AGENT=DubaiBusinessSetupAssistant/0.1
+SCRAPER_REQUEST_TIMEOUT_SECONDS=20
+SCRAPER_MAX_PAGES=250
+SCRAPER_DELAY_SECONDS=1.0
 
 POSTGRES_HOST=localhost
 POSTGRES_PORT=5433
@@ -372,25 +518,29 @@ POSTGRES_USER=app_user
 POSTGRES_PASSWORD=your_local_password
 
 REDIS_URL=redis://localhost:6379/0
+CELERY_BROKER_URL=redis://localhost:6379/1
+CELERY_RESULT_BACKEND=redis://localhost:6379/2
 
 GROQ_API_KEY=your_groq_api_key
-
 LLM_PROVIDER=groq
 
 EMBEDDING_PROVIDER=huggingface
+EMBEDDING_DEVICE=cpu
 EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 EMBEDDING_DIMENSIONS=384
+EMBEDDING_BATCH_SIZE=32
 
-SOURCE_WEBSITE_URL=https://www.inzone.ae/product/dubai-mainland-company-formation/
-SCRAPER_MAX_PAGES=100
-SCRAPER_DELAY_SECONDS=1.0
+CHUNK_SIZE=500
+CHUNK_OVERLAP=50
+
+APP_SECRET_KEY=replace_with_a_secure_random_secret
 ```
 
-Use the actual PostgreSQL host port from your Docker Compose configuration. The example above assumes the host port is 5433.
+The example values should be checked against the actual `.env.example` and central settings before use.
 
-Database connection URLs are constructed centrally from the PostgreSQL settings.
+Database URLs are constructed centrally from the PostgreSQL configuration.
 
-**Never commit `.env` or actual credentials to GitHub.**
+**Never commit `.env` or real credentials to GitHub.**
 
 ### Step 5: Start infrastructure
 
@@ -404,7 +554,7 @@ Check container status:
 docker compose ps
 ```
 
-PostgreSQL and Redis should both report healthy/running.
+PostgreSQL and Redis should be running and healthy.
 
 ### Step 6: Run database migrations
 
@@ -412,16 +562,14 @@ PostgreSQL and Redis should both report healthy/running.
 alembic upgrade head
 ```
 
-This creates the application database schema.
-
----
+This applies the database schema migrations.
 
 ## 9. Running the Ingestion Pipeline
 
-The ingestion pipeline can be executed using:
+Run the ingestion and indexing pipeline from the project root:
 
 ```powershell
-python scripts/run_ingestion.py
+python -m scripts.run_ingestion
 ```
 
 The pipeline performs the following operations:
@@ -429,49 +577,116 @@ The pipeline performs the following operations:
 1. Crawls the configured website.
 2. Discovers internal pages.
 3. Registers the website source.
-4. Registers or retrieves individual page records.
+4. Registers or retrieves page records.
 5. Extracts HTML content.
-6. Normalizes the extracted content.
+6. Normalizes extracted content.
 7. Calculates SHA-256 hashes.
-8. Checks for existing document versions.
-9. Creates new versions only when content changes.
-10. Records crawl and ingestion results.
+8. Checks existing document versions.
+9. Creates new versions when content changes.
+10. Chunks document content.
+11. Generates embeddings.
+12. Stores chunk sets and embeddings in PostgreSQL.
+13. Updates document indexing pointers after successful processing.
 
 A separate crawler-only script is also available:
 
 ```powershell
-python scripts/run_crawler.py
+python -m scripts.run_crawler
 ```
 
----
+### Indexing an existing document version
 
-## 10. Running Tests
+The project also contains a targeted indexing utility:
 
-Execute the test suite using:
+```powershell
+python -m scripts.index_missing_document
+```
+
+This script is intended for processing a specific existing document version that was not indexed by the normal pipeline.
+
+The version ID in the script must be checked before running it.
+
+## 10. Running the API
+
+The FastAPI application currently exposes a health endpoint.
+
+Start the API using:
+
+```powershell
+uvicorn apps.api.main:app --reload
+```
+
+Health check:
+
+```text
+http://127.0.0.1:8000/health
+```
+
+Expected response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+Additional API endpoints and authentication are future work.
+
+## 11. Running Tests
+
+Run the test suite:
 
 ```powershell
 pytest
 ```
 
-Run with verbose output:
+Verbose output:
 
 ```powershell
 pytest -v
 ```
 
-Run a specific test module:
+Run ingestion module tests:
 
 ```powershell
-pytest tests/modules/ingestion/
+pytest tests/modules/ingestion/ -v
+```
+
+Run integration tests:
+
+```powershell
+pytest tests/integration/ -v
 ```
 
 The test database is configured separately from the application database to prevent accidental modification of application data during testing.
 
----
+Six chunking-service integration scenarios have been verified:
 
-## 11. Development Roadmap
+1. Initial processing creates and activates a chunk set.
+2. Repeated processing with the same profile avoids duplicate embedding generation.
+3. A changed processing profile creates a new chunk set.
+4. Embedding failure preserves the previous active chunk set.
+5. A newer document version arriving during embedding prevents stale activation.
+6. A failed database transaction rolls back incomplete indexing changes.
 
-The project is being developed in incremental milestones.
+The full test suite should be run before declaring all project tests successful.
+
+## 12. Current Database Verification
+
+The latest verified database state after indexing the previously missing document:
+
+| Metric | Verified result |
+|---|---:|
+| Total documents | 96 |
+| Indexed documents | 96 |
+| Documents with stale indexing pointers | 0 |
+| Active chunk sets | 96 |
+
+This confirms that every document in the current database has an indexed version and an active chunk set.
+
+The final total number of chunks should be obtained directly from the database rather than inferred from an earlier pipeline run.
+
+## 13. Development Roadmap
 
 ### Milestone 1 — Website ingestion foundation
 
@@ -487,23 +702,40 @@ The project is being developed in incremental milestones.
 - [x] SHA-256 content hashing.
 - [x] Document version management.
 - [x] Database persistence.
-- [x] Automated tests.
 - [x] Live website ingestion validation.
 - [x] Unchanged-content detection.
 
-### Milestone 2 — Chunking and vector embeddings
+### Milestone 2 — Document chunking and vector embeddings
 
-**Status: Planned**
+**Status: Implemented and integration-tested**
 
-- [ ] Implement document chunking.
-- [ ] Preserve heading and section context.
-- [ ] Configure chunk size and overlap.
-- [ ] Generate Hugging Face embeddings.
-- [ ] Store embeddings in pgvector.
-- [ ] Implement semantic similarity search.
-- [ ] Associate chunks with their document versions and source evidence.
+- [x] Implement document chunking.
+- [x] Tokenizer-based chunk-size management.
+- [x] Configurable chunk overlap.
+- [x] Hugging Face embedding provider.
+- [x] Embedding generation.
+- [x] Store embeddings in pgvector.
+- [x] Version-specific chunk sets.
+- [x] Processing profile hashes.
+- [x] Indexing freshness management.
+- [x] Idempotent processing.
+- [x] Failure-safe indexing transactions.
+- [ ] Implement and evaluate semantic similarity search.
+- [ ] Validate retrieval quality against representative business setup questions.
 
-### Milestone 3 — AI knowledge discovery
+### Milestone 3 — Semantic retrieval
+
+**Status: Next milestone**
+
+- [ ] Implement embedding generation for incoming queries.
+- [ ] Implement vector similarity search.
+- [ ] Filter out inactive and outdated document versions.
+- [ ] Return source documents and chunk metadata.
+- [ ] Implement configurable top-k retrieval.
+- [ ] Evaluate retrieval relevance.
+- [ ] Add retrieval tests.
+
+### Milestone 4 — AI knowledge discovery
 
 **Status: Planned**
 
@@ -513,20 +745,22 @@ The project is being developed in incremental milestones.
 - [ ] Extract prerequisites and eligibility conditions.
 - [ ] Identify regulatory and documentation requirements.
 - [ ] Generate customer-answerable questions.
-- [ ] Attach supporting source evidence.
+- [ ] Attach supporting document evidence.
 - [ ] Detect duplicates and contradictory information.
+- [ ] Validate proposed discoveries.
 
-### Milestone 4 — Knowledge validation and approval
+### Milestone 5 — Knowledge validation and approval
 
 **Status: Planned**
 
 - [ ] Build knowledge proposal workflows.
 - [ ] Implement administrator review interfaces.
 - [ ] Approve or reject discovered information.
+- [ ] Record reviewer decisions.
 - [ ] Maintain historical approved versions.
 - [ ] Prevent unapproved knowledge from entering the published knowledge base.
 
-### Milestone 5 — Customer-facing AI assistant
+### Milestone 6 — Customer-facing AI assistant
 
 **Status: Planned**
 
@@ -536,38 +770,62 @@ The project is being developed in incremental milestones.
 - [ ] Recommend relevant business setup services.
 - [ ] Generate source-grounded answers.
 - [ ] Implement conversation and session management.
+- [ ] Implement lead qualification.
 
-### Milestone 6 — Production readiness
+### Milestone 7 — Application infrastructure and production readiness
 
-**Status: Planned**
+**Status: Partially scaffolded**
 
-- [ ] Background ingestion with Celery.
-- [ ] Scheduled website updates.
-- [ ] Monitoring and logging.
-- [ ] API authentication and authorization.
-- [ ] Administrative access controls.
-- [ ] Deployment and production configuration.
+- [ ] Create FastAPI application entry point.
+- [ ] Implement API health endpoint.
+- [ ] Create Streamlit application entry point.
+- [ ] Implement Streamlit admin dashboard.
+- [ ] Configure Celery application.
+- [ ] Implement background ingestion tasks.
+- [ ] Configure Celery Beat scheduling.
+- [ ] Add monitoring and structured logging.
+- [ ] Implement API authentication and authorization.
+- [ ] Implement administrative access controls.
+- [ ] Configure deployment and production settings.
 
----
-
-## 12. Engineering Principles
-
-The project follows these development principles:
+## 14. Engineering Principles
 
 **Modularity:** Each major responsibility is implemented independently to simplify testing and maintenance.
 
-**Configuration management:** Credentials, connection settings and application configuration are centralized in environment variables and the configuration module.
+**Configuration management:** Credentials, connection settings and application configuration are centralized in environment variables and the central configuration module.
 
-**Data integrity:** Document versioning ensures that previous content is preserved when website information changes.
+**Data integrity:** Document versioning ensures previous content is preserved when website information changes.
 
-**Source traceability:** Discovered knowledge should remain linked to the original document and supporting evidence.
+**Indexing consistency:** A document is considered current in retrieval only when its active chunk set corresponds to its successfully indexed version.
+
+**Source traceability:** Discovered knowledge should remain linked to original documents and supporting evidence.
 
 **Human oversight:** AI-discovered knowledge must be reviewed before becoming available to the customer-facing assistant.
 
 **Incremental development:** Each milestone is implemented and validated before moving to the next.
 
+## 15. Project Status
+
+The project has progressed beyond basic web scraping.
+
+The current system can:
+
+- Crawl the approved website.
+- Extract and normalize website content.
+- Detect content changes.
+- Maintain historical document versions.
+- Split documents into token-aware chunks.
+- Generate Hugging Face embeddings.
+- Store embeddings in pgvector.
+- Maintain version-specific chunk sets.
+- Prevent stale or incomplete indexing from replacing valid indexed knowledge.
+
+The next major engineering objective is **semantic retrieval**. This will allow the system to retrieve the most relevant indexed document chunks for a given business setup question, with source traceability and version-aware filtering.
+
+The AI discovery, administrator approval, and customer-facing conversational workflows will build on this retrieval foundation.
+
 ---
 
-## 13. License and Project Information
-
-This project is currently under active development.
+**Project status:** Active development  
+**Python version:** 3.13  
+**Database:** PostgreSQL 16 with pgvector

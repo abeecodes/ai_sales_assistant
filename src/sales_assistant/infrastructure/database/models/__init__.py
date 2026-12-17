@@ -12,10 +12,11 @@ from sales_assistant.infrastructure.database.models.knowledge import (
     ServiceQuestion,
     ServiceRequirement,
     ServiceVersion,
+    DocumentChunk,
+    DocumentChunkSet,
 )
 from sales_assistant.infrastructure.database.models.source import (
     Document,
-    DocumentChunk,
     DocumentVersion,
     WebsitePage,
     WebsiteSource,

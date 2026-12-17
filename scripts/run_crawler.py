@@ -2,7 +2,7 @@
 import asyncio
 import json
 
-from sales_assistant.modules.ingestion.service import WebsiteCrawler
+from sales_assistant.infrastructure.scraping.crawler import WebsiteCrawler
 
 
 async def main():

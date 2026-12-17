@@ -23,7 +23,7 @@ class Settings(BaseSettings):
 
     # PostgreSQL
     postgres_host: str = "localhost"
-    postgres_port: int = 5432
+    postgres_port: int = 5433
     postgres_db: str = "dubai_sales_assistant"
     postgres_user: str = "app_user"
     postgres_password: str
@@ -40,8 +40,14 @@ class Settings(BaseSettings):
 
     # Hugging Face
     embedding_provider: str = "huggingface"
+    embedding_device: str = "cpu"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimensions: int = 384
+    embedding_batch_size: int =32
+
+    # Text chunking
+    chunk_size: int = 500
+    chunk_overlap: int = 80
 
     # Application security
     app_secret_key: str

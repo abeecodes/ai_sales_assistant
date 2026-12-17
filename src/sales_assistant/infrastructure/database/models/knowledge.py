@@ -5,7 +5,8 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Integer, Index, Numeric, String, Text, UniqueConstraint, text
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -107,3 +108,116 @@ class QuestionRequirementLink(Base):
 
     question: Mapped[ServiceQuestion] = relationship(back_populates="requirement_links")
     requirement: Mapped[ServiceRequirement] = relationship(back_populates="question_links")
+
+class DocumentChunkSet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """
+    Represents one processing configuration applied to a document version.
+
+    A new chunk set is created whenever the processing profile changes.
+    Previous chunk sets are retained for traceability.
+    """
+    __tablename__ = "document_chunk_sets"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_version_id",
+            "profile_hash",
+            name="uq_chunk_set_version_profile",
+        ),
+        Index(
+            "uq_document_chunk_sets_active",
+            "document_version_id",
+            unique=True,
+            postgresql_where=text("is_active = true"),
+        ),
+    )
+
+    document_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document_versions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    # SHA-256 hash of the complete processing configuration.
+    profile_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    # Stores the actual configuration for reproducibility.
+    processing_profile: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        default=dict,
+        nullable=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        nullable=False,
+    )
+
+    document_version: Mapped["DocumentVersion"] = relationship(
+        back_populates="chunk_sets",
+    )
+
+    chunks: Mapped[list["DocumentChunk"]] = relationship(
+        back_populates="chunk_set",
+        cascade="all, delete-orphan",
+        order_by="DocumentChunk.chunk_index",
+    )
+
+
+class DocumentChunk(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint(
+            "chunk_set_id",
+            "chunk_index",
+            name="uq_document_chunks_set_index",
+        ),
+        Index(
+            "ix_document_chunks_content_hash",
+            "content_hash",
+        ),
+        Index(
+            "ix_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    chunk_set_id: Mapped[UUID] = mapped_column(
+        ForeignKey("document_chunk_sets.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    chunk_index: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    token_count: Mapped[int | None] = mapped_column(Integer)
+
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(384),
+    )
+
+    chunk_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        default=dict,
+        nullable=False,
+    )
+
+    content_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    chunk_set: Mapped["DocumentChunkSet"] = relationship(
+        back_populates="chunks",
+    )

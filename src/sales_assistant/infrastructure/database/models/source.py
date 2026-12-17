@@ -67,46 +67,71 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     title: Mapped[str | None] = mapped_column(Text)
     current_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("document_versions.id", use_alter=True, name="fk_documents_current_version"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-
     page: Mapped[WebsitePage] = relationship(back_populates="documents", foreign_keys=[page_id])
     versions: Mapped[list[DocumentVersion]] = relationship(
         back_populates="document", cascade="all, delete-orphan", foreign_keys="DocumentVersion.document_id"
+    )
+    indexed_version_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "document_versions.id",
+            use_alter=True,
+            name="fk_documents_indexed_version",
+        ),
+        nullable=True,
+    )
+    indexed_version: Mapped[DocumentVersion | None] = relationship(
+        foreign_keys=[indexed_version_id],
+        post_update=True,
     )
     current_version: Mapped[DocumentVersion | None] = relationship(foreign_keys=[current_version_id], post_update=True)
 
 
 class DocumentVersion(UUIDPrimaryKeyMixin, Base):
     __tablename__ = "document_versions"
-    __table_args__ = (UniqueConstraint("document_id", "version_number"),)
-
-    document_id: Mapped[UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
-    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    raw_content: Mapped[str | None] = mapped_column(Text)
-    cleaned_content: Mapped[str] = mapped_column(Text, nullable=False)
-    extraction_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(server_default=text("now()"), nullable=False)
-
-    document: Mapped[Document] = relationship(back_populates="versions", foreign_keys=[document_id])
-    chunks: Mapped[list[DocumentChunk]] = relationship(back_populates="document_version", cascade="all, delete-orphan")
-
-
-class DocumentChunk(UUIDPrimaryKeyMixin, Base):
-    __tablename__ = "document_chunks"
     __table_args__ = (
-        UniqueConstraint("document_version_id", "chunk_index"),
-        Index("ix_document_chunks_content_hash", "content_hash"),
-        Index("ix_document_chunks_embedding_hnsw", "embedding", postgresql_using="hnsw", postgresql_ops={"embedding": "vector_cosine_ops"}),
+        UniqueConstraint("document_id", "version_number"),
     )
 
-    document_version_id: Mapped[UUID] = mapped_column(ForeignKey("document_versions.id", ondelete="CASCADE"), nullable=False)
-    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
-    token_count: Mapped[int | None] = mapped_column(Integer)
-    # Imported lazily by SQLAlchemy's PostgreSQL dialect; dimensions match all-MiniLM-L6-v2.
-    from pgvector.sqlalchemy import Vector
-    embedding: Mapped[list[float] | None] = mapped_column(Vector(384))
-    chunk_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
-    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    document_id: Mapped[UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        nullable=False,
+    )
 
-    document_version: Mapped[DocumentVersion] = relationship(back_populates="chunks")
+    version_number: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    content_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    raw_content: Mapped[str | None] = mapped_column(Text)
+
+    cleaned_content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    extraction_metadata: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        default=dict,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+    document: Mapped["Document"] = relationship(
+        back_populates="versions",
+        foreign_keys=[document_id],
+    )
+
+    chunk_sets: Mapped[list["DocumentChunkSet"]] = relationship(
+        back_populates="document_version",
+        cascade="all, delete-orphan",
+    )
+

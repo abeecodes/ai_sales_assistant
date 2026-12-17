@@ -3,8 +3,13 @@ import asyncio
 import json
 import logging
 
-from sales_assistant.infrastructure.database.session import AsyncSessionLocal
-from sales_assistant.modules.ingestion.pipeline import IngestionPipeline
+from sales_assistant.infrastructure.database.session import (
+    AsyncSessionLocal,
+)
+
+from sales_assistant.modules.ingestion.pipeline import (
+    IngestionPipeline,
+)
 
 
 logging.basicConfig(
@@ -16,19 +21,38 @@ logger = logging.getLogger(__name__)
 
 
 async def main() -> None:
-    logger.info("Starting website ingestion pipeline...")
+
+    logger.info("Starting website ingestion and indexing pipeline...")
 
     pipeline = IngestionPipeline(
-        session_factory=AsyncSessionLocal
+        session_factory=AsyncSessionLocal,
     )
 
-    result = await pipeline.run()
+    try:
+        result = await pipeline.run()
 
-    print("\n========== INGESTION SUMMARY ==========")
-    print(json.dumps(result, indent=4, default=str))
-    print("=======================================\n")
+        print("\n========== PIPELINE SUMMARY ==========")
 
-    logger.info("Website ingestion pipeline finished.")
+        print(json.dumps(
+            result,
+            indent=4,
+            default=str,
+        ))
+
+        print("======================================\n")
+
+        logger.info(
+            "Pipeline completed. Discovered: %s | Ingested: %s | "
+            "Indexed: %s | Indexing failures: %s",
+            result["pages_discovered"],
+            result["pages_ingested"],
+            result["pages_indexed"],
+            result["indexing_failures"],
+        )
+
+    except Exception:
+        logger.exception("Website ingestion pipeline failed.")
+        raise
 
 
 if __name__ == "__main__":

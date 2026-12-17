@@ -9,10 +9,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sales_assistant.core.config import settings
-from sales_assistant.infrastructure.database.models.source import (
-    WebsitePage,
-    WebsiteSource,
-)
 from sales_assistant.infrastructure.scraping.crawler import (
     WebsiteCrawler,
 )
@@ -21,6 +17,23 @@ from sales_assistant.infrastructure.scraping.url_normalizer import (
 )
 from sales_assistant.modules.ingestion.service import (
     ingest_html_page,
+)
+from sales_assistant.infrastructure.database.models.source import (
+    Document,
+    WebsitePage,
+    WebsiteSource,
+)
+
+from sales_assistant.infrastructure.embeddings.huggingface import (
+    HuggingFaceEmbeddingProvider,
+)
+
+from sales_assistant.modules.ingestion.chunker import (
+    get_document_chunker,
+)
+
+from sales_assistant.modules.ingestion.chunking_service import (
+    DocumentChunkingService,
 )
 
 
@@ -33,9 +46,18 @@ class IngestionPipeline:
         self,
         session_factory: SessionFactory,
         crawler: WebsiteCrawler | None = None,
+        chunking_service: DocumentChunkingService | None = None,
     ):
         self.session_factory = session_factory
         self.crawler = crawler or WebsiteCrawler()
+
+        self.chunking_service = chunking_service or (
+            DocumentChunkingService(
+                session_factory=session_factory,
+                chunker=get_document_chunker(),
+                embedding_provider=HuggingFaceEmbeddingProvider(),
+            )
+        )
 
     
     async def get_or_create_source(self) -> UUID:
@@ -155,6 +177,40 @@ class IngestionPipeline:
                 if http_status is not None:
                     page.http_status = http_status
 
+    async def needs_indexing(self, document_id: UUID) -> tuple[bool, UUID | None]:
+        """
+        Check whether the latest ingested document version
+        has successfully been indexed.
+        """
+
+        async with self.session_factory() as session:
+            result = await session.execute(
+                select(
+                    Document.current_version_id,
+                    Document.indexed_version_id,
+                ).where(
+                    Document.id == document_id
+                )
+            )
+
+            document_state = result.one_or_none()
+
+            if document_state is None:
+                raise ValueError(
+                    f"Document not found: {document_id}"
+                )
+
+            current_version_id = document_state.current_version_id
+            indexed_version_id = document_state.indexed_version_id
+
+            if current_version_id is None:
+                return False, None
+
+            return (
+                current_version_id != indexed_version_id,
+                current_version_id,
+            )
+
     async def run(self) -> dict[str, Any]:
         """Execute the complete crawl-to-database workflow."""
 
@@ -166,6 +222,11 @@ class IngestionPipeline:
             "unchanged_pages": 0,
             "failed_pages": 0,
             "pdfs_discovered": 0,
+            "pages_pending_indexing": 0,
+            "pages_indexed": 0,
+            "pages_already_indexed": 0,
+            "chunks_created": 0,
+            "indexing_failures": 0,
             "errors": [],
             "page_results": [],
         }
@@ -205,7 +266,7 @@ class IngestionPipeline:
                         html=html,
                         http_status=http_status,
                     )
-
+                
                 versioning = ingestion_result.versioning
 
                 result["pages_ingested"] += 1
@@ -214,6 +275,76 @@ class IngestionPipeline:
                     result["versions_created"] += 1
                 else:
                     result["unchanged_pages"] += 1
+
+                # ---------------------------------------------------------
+                # 4. Check whether the latest version needs indexing.
+                # ---------------------------------------------------------
+
+                needs_indexing, current_version_id = await self.needs_indexing(
+                    versioning.document_id
+                )
+
+                indexing_status = "already_indexed"
+                chunks_created = 0
+                indexed_version_id = None
+
+                if needs_indexing and current_version_id is not None:
+
+                    result["pages_pending_indexing"] += 1
+
+                    try:
+                        # Always process the latest version.
+                        chunking_result = (
+                            await self.chunking_service.process_document_version(
+                                current_version_id
+                            )
+                        )
+
+                        chunks_created = chunking_result.chunks_created
+
+                        result["chunks_created"] += chunks_created
+
+                        if chunking_result.already_processed:
+                            indexing_status = "already_indexed"
+                            result["pages_already_indexed"] += 1
+                        else:
+                            indexing_status = "indexed"
+                            result["pages_indexed"] += 1
+
+                        indexed_version_id = str(current_version_id)
+
+                    except Exception as indexing_exc:
+
+                        indexing_status = "failed"
+
+                        result["indexing_failures"] += 1
+
+                        result["errors"].append({
+                            "url": page_url,
+                            "stage": "indexing",
+                            "error": str(indexing_exc),
+                        })
+
+                else:
+                    result["pages_already_indexed"] += 1
+
+                # ---------------------------------------------------------
+                # 5. Record page result.
+                # ---------------------------------------------------------
+
+                result["page_results"].append({
+                    "url": page_url,
+                    "status": "completed",
+                    "indexing_status": indexing_status,
+                    "title": ingestion_result.title,
+                    "document_id": str(versioning.document_id),
+                    "version_id": str(versioning.version_id),
+                    "indexed_version_id": indexed_version_id,
+                    "version_number": versioning.version_number,
+                    "content_changed": versioning.content_changed,
+                    "chunks_created": chunks_created,
+                })
+
 
                 result["page_results"].append({
                     "url": page_url,
