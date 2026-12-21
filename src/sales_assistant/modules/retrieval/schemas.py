@@ -1,5 +1,6 @@
-from uuid import UUID
 
+from uuid import UUID
+from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -10,7 +11,7 @@ class RetrievalRequest(BaseModel):
         max_length=2000,
         description="User's question or search query",
     )
-
+    
     top_k: int = Field(
         default=5,
         ge=1,
@@ -23,6 +24,10 @@ class RetrievalRequest(BaseModel):
         ge=-1.0,
         le=1.0,
         description="Minimum cosine similarity score",
+    )
+    retrieval_mode: Literal["semantic", "keyword", "hybrid"] = Field(
+        default="hybrid",
+        description="Retrieval strategy to use",
     )
 
 
@@ -42,7 +47,14 @@ class RetrievedChunk(BaseModel):
     document_version_id: UUID
     version_number: int
 
-    similarity_score: float
+    # Original semantic similarity. None for keyword-only results.
+    similarity_score: float | None = None
+
+    # Original PostgreSQL full-text relevance score.
+    keyword_score: float | None = None
+
+    # Combined RRF score used to rank hybrid retrieval results.
+    retrieval_score: float | None = None
 
 
 class RetrievalResponse(BaseModel):
@@ -61,7 +73,9 @@ class ContextBlock(BaseModel):
     chunk_indices: list[int]
 
     content: str
-    similarity_score: float
+
+    similarity_score: float | None = None
+    retrieval_score: float | None = None
 
 
 class AssembledContext(BaseModel):

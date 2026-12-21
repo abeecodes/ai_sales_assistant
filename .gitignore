@@ -89,7 +89,7 @@ Thumbs.db
 Desktop.ini
 
 # ==========================================
-# Database backups and local data
+# Database files and backups
 # ==========================================
 *.dump
 *.backup
@@ -120,5 +120,21 @@ sentence_transformers_cache/
 celerybeat-schedule
 celerybeat.pid
 
+# ==========================================
 # Crawl test outputs
+# ==========================================
 crawl_test_results*.json
+
+# ==========================================
+# Generated JSON files
+# ==========================================
+
+# Evaluation and diagnostic reports
+*_report.json
+*_comparison.json
+*_diagnostics.json
+
+# Temporary/debug outputs
+debug_*.json
+temp_*.json
+output_*.json

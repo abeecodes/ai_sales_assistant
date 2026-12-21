@@ -30,7 +30,7 @@ def test_empty_string_is_rejected(provider):
 def test_model_loads_with_configured_settings(mock_model_class, provider):
 
     mock_model = MagicMock()
-    mock_model.get_sentence_embedding_dimension.return_value = 384
+    mock_model.get_embedding_dimension.return_value = 384
 
     mock_model_class.return_value = mock_model
 
@@ -55,7 +55,7 @@ def test_embed_texts_returns_384_dimensional_vectors(
 ):
 
     mock_model = MagicMock()
-    mock_model.get_sentence_embedding_dimension.return_value = 384
+    mock_model.get_embedding_dimension.return_value = 384
 
     mock_model.encode.return_value = np.ones(
         (2, 384),
@@ -86,7 +86,7 @@ def test_dimension_mismatch_raises_error(
 ):
 
     mock_model = MagicMock()
-    mock_model.get_sentence_embedding_dimension.return_value = 768
+    mock_model.get_embedding_dimension.return_value = 768
 
     mock_model_class.return_value = mock_model
 
@@ -104,7 +104,7 @@ def test_invalid_embedding_values_are_rejected(
 ):
 
     mock_model = MagicMock()
-    mock_model.get_sentence_embedding_dimension.return_value = 384
+    mock_model.get_embedding_dimension.return_value = 384
 
     invalid_embeddings = np.ones((1, 384), dtype=np.float32)
     invalid_embeddings[0][0] = np.nan

@@ -1,5 +1,10 @@
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+
+RetrievalMode = Literal["semantic", "keyword", "hybrid"]
 
 
 class EvaluationCase(BaseModel):
@@ -34,6 +39,9 @@ class EvaluationResult(BaseModel):
     case_id: str
     category: str
     question: str
+
+    retrieval_mode: RetrievalMode = "hybrid"
+
     metrics: RetrievalMetrics
     matched_keywords: list[str]
     missing_keywords: list[str]
