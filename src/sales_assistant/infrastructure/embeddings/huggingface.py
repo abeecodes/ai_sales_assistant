@@ -32,7 +32,7 @@ class HuggingFaceEmbeddingProvider:
             device=self.device,
         )
 
-        actual_dimensions = model.get_sentence_embedding_dimension()
+        actual_dimensions = model.get_embedding_dimension()
 
         if actual_dimensions != self.dimensions:
             raise ValueError(

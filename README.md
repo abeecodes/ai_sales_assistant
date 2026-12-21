@@ -4,7 +4,7 @@ An AI-powered knowledge ingestion and sales assistance platform designed to help
 
 The project transforms information from approved business setup websites into a structured, versioned and searchable knowledge base. This knowledge will eventually power an intelligent sales assistant capable of understanding customer requirements, identifying relevant business setup services and guiding customers through the necessary prerequisites.
 
-**Current development stage:** Website ingestion, document chunking and vector embedding generation.
+**Current development stage:** Website ingestion and indexing are implemented. Semantic, keyword and hybrid retrieval, retrieval evaluation, and provider-independent RAG answer generation are also implemented. Retrieval quality improvement and the customer-facing API/workflows remain in progress.
 
 ---
 
@@ -52,7 +52,7 @@ The application follows a modular architecture, separating scraping, ingestion, 
 | Cache and message broker | Redis |
 | Background processing | Celery (planned integration) |
 | Task scheduling | Celery Beat (planned integration) |
-| LLM provider | Groq (planned integration) |
+| LLM provider | Provider-independent LLM interface with Groq adapter |
 | AI orchestration | LangGraph (planned integration) |
 | Embedding models | Hugging Face / Sentence Transformers |
 | Testing | Pytest |
@@ -99,6 +99,28 @@ The application follows a modular monolith architecture with clearly separated r
                      |
                      v
             INDEXED KNOWLEDGE BASE
+                     |
+          +----------+-----------+
+          |          |           |
+          v          v           v
+      SEMANTIC    KEYWORD     FULL-TEXT
+      RETRIEVAL   RETRIEVAL   GIN INDEX
+          |          |
+          +----+-----+
+               v
+       HYBRID RETRIEVAL (RRF)
+               |
+               v
+        CONTEXT ASSEMBLY
+               |
+               v
+       PROMPT CONSTRUCTION
+               |
+               v
+       LLM PROVIDER (GROQ)
+               |
+               v
+        GROUNDED RAG ANSWER
 ```
 
 ### Planned AI knowledge discovery architecture
@@ -280,7 +302,7 @@ The database includes:
 - Chunk content hashes.
 - Chunk metadata.
 
-The semantic retrieval service is the next major implementation step.
+Semantic retrieval is implemented using query embeddings and PostgreSQL pgvector cosine-similarity search. Retrieval applies active-document and indexed-version filters so stale or inactive document versions are excluded.
 
 ### 5.9 Chunk-set versioning and indexing freshness
 
@@ -316,6 +338,40 @@ PostgreSQL 16 and pgvector are configured through Docker Compose.
 Redis is also configured for future caching and background processing.
 
 SQLAlchemy provides asynchronous database operations, while Alembic manages schema migrations.
+
+### 5.11 Retrieval
+
+Implemented retrieval components include:
+
+- Semantic retrieval using the Hugging Face query embedding provider and pgvector cosine similarity.
+- PostgreSQL full-text keyword retrieval using `to_tsvector`, `websearch_to_tsquery` and `ts_rank_cd`.
+- A GIN index on `to_tsvector('english', content)` for full-text search.
+- Hybrid retrieval that combines semantic and keyword rankings using Reciprocal Rank Fusion (RRF).
+- Active chunk-set and successfully indexed document-version filters.
+- Retrieval diagnostics exposing semantic candidates, keyword candidates, fused rankings and final selected chunk IDs.
+
+The keyword repository retains the `search(query, top_k=5)` interface. Keyword retrieval quality is still being investigated; the current natural-language evaluation baseline has not yet met the desired recall. RRF and context selection are being held constant while keyword retrieval is diagnosed.
+
+### 5.12 Context assembly
+
+Implemented a context builder that deduplicates retrieved chunks, selects chunks within a configured character budget and groups adjacent chunks from the same document version. Context assembly is covered by retrieval tests. Its selection strategy is not currently being changed while keyword retrieval is evaluated.
+
+### 5.13 LLM integration and RAG generation
+
+Implemented a provider-independent LLM interface with a Groq adapter and provider factory. The generation module includes:
+
+- A prompt builder with separate system and RAG prompt modules.
+- A generation service that coordinates retrieval, context assembly and LLM completion.
+- A fallback response when retrieval returns no usable context.
+- Source references and retrieval/context/token metadata returned separately from the customer-facing answer.
+
+The configured Groq model is `openai/gpt-oss-120b`. Provider credentials are loaded from the local environment configuration and must not be committed.
+
+### 5.14 Retrieval evaluation
+
+Implemented a deterministic retrieval evaluation module and a comparison script that runs the same evaluation cases in semantic, keyword and hybrid modes. It reports keyword coverage, source coverage, pass rate, retrieved chunk/context counts and execution time. A diagnostic runner also captures candidate rankings and context selection for hybrid retrieval.
+
+The current evaluation dataset contains five provisional cases. Its expected keywords and source URLs still require validation against the indexed source content, so the reported scores should be treated as a diagnostic baseline rather than a definitive measure of answer quality.
 
 ## 6. Database Structure
 
@@ -673,18 +729,23 @@ The full test suite should be run before declaring all project tests successful.
 
 ## 12. Current Database Verification
 
-The latest verified database state after indexing the previously missing document:
+The latest verified database state:
 
 | Metric | Verified result |
 |---|---:|
-| Total documents | 96 |
-| Indexed documents | 96 |
-| Documents with stale indexing pointers | 0 |
-| Active chunk sets | 96 |
+| Total documents | 236 |
+| Active documents | 236 |
+| Documents with an indexed version pointer | 236 |
+| Active chunk sets | 236 |
+| Chunk sets without chunks | 0 |
+| Total document chunks | 546 |
+| Empty chunks | 0 |
+| Average tokens per chunk | 359.69 |
+| Maximum tokens per chunk | 500 |
 
-This confirms that every document in the current database has an indexed version and an active chunk set.
+The GIN full-text index `ix_document_chunks_content_fts` exists on `to_tsvector('english', content)`. An `EXPLAIN (ANALYZE, BUFFERS)` check confirmed that PostgreSQL can use a `Bitmap Index Scan` on this index for a full-text query.
 
-The final total number of chunks should be obtained directly from the database rather than inferred from an earlier pipeline run.
+The ingestion run log reported 236 discovered, 236 ingested, 140 indexed and zero indexing failures. The database verification subsequently showed 236 indexed document pointers and 236 active chunk sets. The run's `Indexed: 140` counter should therefore be understood as a run-level processing count, not the current total number of indexed documents; the exact counter semantics should be confirmed in the ingestion pipeline if needed.
 
 ## 13. Development Roadmap
 
@@ -723,17 +784,24 @@ The final total number of chunks should be obtained directly from the database r
 - [ ] Implement and evaluate semantic similarity search.
 - [ ] Validate retrieval quality against representative business setup questions.
 
-### Milestone 3 — Semantic retrieval
+### Milestone 3 — Retrieval and RAG generation
 
-**Status: Next milestone**
+**Status: Core implementation completed; retrieval quality improvement in progress**
 
-- [ ] Implement embedding generation for incoming queries.
-- [ ] Implement vector similarity search.
-- [ ] Filter out inactive and outdated document versions.
-- [ ] Return source documents and chunk metadata.
-- [ ] Implement configurable top-k retrieval.
-- [ ] Evaluate retrieval relevance.
-- [ ] Add retrieval tests.
+- [x] Implement embedding generation for incoming queries.
+- [x] Implement vector similarity search.
+- [x] Filter out inactive and outdated document versions.
+- [x] Return source documents and chunk metadata.
+- [x] Implement configurable top-k retrieval.
+- [x] Implement PostgreSQL full-text keyword retrieval and GIN indexing.
+- [x] Implement hybrid retrieval using Reciprocal Rank Fusion.
+- [x] Implement context assembly and prompt construction.
+- [x] Implement provider-independent LLM integration with a Groq adapter.
+- [x] Implement RAG generation with separate source-reference metadata.
+- [x] Add retrieval evaluation across semantic, keyword and hybrid modes.
+- [ ] Validate and improve the provisional evaluation dataset.
+- [ ] Improve keyword retrieval recall and relevance.
+- [ ] Re-evaluate retrieval quality after keyword-search improvements.
 
 ### Milestone 4 — AI knowledge discovery
 
@@ -762,15 +830,17 @@ The final total number of chunks should be obtained directly from the database r
 
 ### Milestone 6 — Customer-facing AI assistant
 
-**Status: Planned**
+**Status: RAG generation foundation implemented; customer-facing workflows planned**
 
-- [ ] Implement retrieval-augmented generation.
+- [x] Implement retrieval-augmented generation foundation.
+- [x] Generate answers using retrieved context and a configurable LLM provider.
+- [x] Keep source references separate from customer-facing answer text.
 - [ ] Build conversational workflows using LangGraph.
 - [ ] Identify customer requirements through dynamic questions.
 - [ ] Recommend relevant business setup services.
-- [ ] Generate source-grounded answers.
 - [ ] Implement conversation and session management.
 - [ ] Implement lead qualification.
+- [ ] Implement meeting-request and human-handoff workflows.
 
 ### Milestone 7 — Application infrastructure and production readiness
 
@@ -810,19 +880,20 @@ The project has progressed beyond basic web scraping.
 
 The current system can:
 
-- Crawl the approved website.
-- Extract and normalize website content.
-- Detect content changes.
-- Maintain historical document versions.
-- Split documents into token-aware chunks.
-- Generate Hugging Face embeddings.
-- Store embeddings in pgvector.
-- Maintain version-specific chunk sets.
+- Crawl the approved website and extract and normalize website content.
+- Detect content changes and maintain historical document versions.
+- Split documents into token-aware chunks and generate Hugging Face embeddings.
+- Store embeddings in pgvector and maintain version-specific chunk sets.
+- Retrieve content using semantic similarity and PostgreSQL full-text keyword search.
+- Combine semantic and keyword rankings using Reciprocal Rank Fusion.
+- Assemble retrieved context and generate RAG answers through a provider-independent LLM interface with a Groq adapter.
+- Return source references and retrieval metadata separately from the generated answer.
+- Evaluate semantic, keyword and hybrid retrieval using a provisional test dataset.
 - Prevent stale or incomplete indexing from replacing valid indexed knowledge.
 
-The next major engineering objective is **semantic retrieval**. This will allow the system to retrieve the most relevant indexed document chunks for a given business setup question, with source traceability and version-aware filtering.
+The latest database verification found 236 active documents, 236 indexed-version pointers, 236 active chunk sets and 546 non-empty chunks. The PostgreSQL GIN full-text index was also verified as usable by the query planner.
 
-The AI discovery, administrator approval, and customer-facing conversational workflows will build on this retrieval foundation.
+The next major engineering objective is **improving and validating retrieval quality**, particularly keyword recall and the evaluation dataset. The AI knowledge discovery, administrator approval, customer-facing API, conversation management and lead-qualification workflows will build on the existing RAG foundation.
 
 ---
 

@@ -48,11 +48,17 @@ def create_session_factory(session):
     return factory
 
 
+
 @pytest.mark.asyncio
 async def test_document_version_not_found():
     session = MagicMock()
 
     result = MagicMock()
+
+    # First query: no previously processed chunk set.
+    result.scalar_one_or_none.return_value = None
+
+    # Second query: document version does not exist.
     result.one_or_none.return_value = None
 
     session.execute = AsyncMock(return_value=result)
@@ -66,6 +72,9 @@ async def test_document_version_not_found():
         match="Document version not found",
     ):
         await service.process_document_version(uuid4())
+
+    # Both database queries should have been executed.
+    assert session.execute.await_count == 2
 
 
 def test_chunking_result_fields():
