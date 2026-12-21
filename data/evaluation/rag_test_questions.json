@@ -1,0 +1,79 @@
+
+{
+  "dataset_name": "InZone RAG Evaluation Dataset",
+  "version": "1.0",
+  "description": "Initial evaluation questions for InZone business setup knowledge retrieval.",
+  "cases": [
+    {
+      "id": "RAG001",
+      "category": "mainland_setup",
+      "question": "What documents are required to establish a mainland company in Dubai?",
+      "expected_keywords": [
+        "passport",
+        "residential address",
+        "business plan",
+        "NOC",
+        "MOA"
+      ],
+      "expected_source_urls": [
+        "https://www.inzone.ae/product/dubai-mainland-company-formation/",
+        "https://www.inzone.ae/"
+      ]
+    },
+    {
+      "id": "RAG002",
+      "category": "mainland_setup",
+      "question": "What are the steps involved in setting up a mainland company in Dubai?",
+      "expected_keywords": [
+        "trade name",
+        "initial approval",
+        "MOA",
+        "rental agreement",
+        "license"
+      ],
+      "expected_source_urls": [
+        "https://www.inzone.ae/product/dubai-mainland-company-formation/",
+        "https://www.inzone.ae/best-business-setup-consultants-in-dubai/"
+      ]
+    },
+    {
+      "id": "RAG003",
+      "category": "licensing",
+      "question": "What types of business licences are available for mainland companies?",
+      "expected_keywords": [
+        "commercial",
+        "professional",
+        "industrial"
+      ],
+      "expected_source_urls": [
+        "https://www.inzone.ae/product/dubai-mainland-company-formation/"
+      ]
+    },
+    {
+      "id": "RAG004",
+      "category": "company_documentation",
+      "question": "What is the purpose of a Memorandum of Association when setting up a company?",
+      "expected_keywords": [
+        "Memorandum of Association",
+        "shareholders",
+        "company"
+      ],
+      "expected_source_urls": [
+        "https://www.inzone.ae/product/dubai-mainland-company-formation/"
+      ]
+    },
+    {
+      "id": "RAG005",
+      "category": "business_setup",
+      "question": "Why might a business need additional government approvals?",
+      "expected_keywords": [
+        "business activity",
+        "government approvals"
+      ],
+      "expected_source_urls": [
+        "https://www.inzone.ae/",
+        "https://www.inzone.ae/best-business-setup-consultants-in-dubai/"
+      ]
+    }
+  ]
+}

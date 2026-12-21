@@ -1,0 +1,42 @@
+
+from pydantic import BaseModel, Field
+
+
+class EvaluationCase(BaseModel):
+    id: str
+    category: str
+    question: str
+    expected_keywords: list[str] = Field(default_factory=list)
+    expected_source_urls: list[str] = Field(default_factory=list)
+
+
+class EvaluationDataset(BaseModel):
+    dataset_name: str
+    version: str
+    description: str
+    cases: list[EvaluationCase]
+
+
+class RetrievalMetrics(BaseModel):
+    total_expected_keywords: int
+    matched_keywords: int
+    keyword_coverage: float
+
+    expected_sources: int
+    retrieved_sources: int
+    source_coverage: float
+
+    retrieved_chunks: int
+    context_blocks: int
+
+
+class EvaluationResult(BaseModel):
+    case_id: str
+    category: str
+    question: str
+    metrics: RetrievalMetrics
+    matched_keywords: list[str]
+    missing_keywords: list[str]
+    matched_sources: list[str]
+    missing_sources: list[str]
+    passed: bool

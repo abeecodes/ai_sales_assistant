@@ -38,6 +38,13 @@ class VectorSearchRepository:
                 f"received {len(query_embedding)}."
             )
 
+        if not all(
+            isinstance(value, (int, float))
+            and __import__("math").isfinite(value)
+            for value in query_embedding
+        ):
+            raise ValueError("Query embedding contains invalid values.")
+
         distance = DocumentChunk.embedding.cosine_distance(
             query_embedding
         )
@@ -46,9 +53,15 @@ class VectorSearchRepository:
 
         statement = (
             select(
-                DocumentChunk,
+                DocumentChunk.id.label("chunk_id"),
+                DocumentChunk.chunk_index,
+                DocumentChunk.content,
+                DocumentChunk.token_count,
+                DocumentChunk.chunk_metadata.label("metadata"),
+                Document.id.label("document_id"),
                 Document.title.label("document_title"),
                 WebsitePage.url.label("source_url"),
+                DocumentVersion.id.label("document_version_id"),
                 DocumentVersion.version_number.label("version_number"),
                 similarity,
             )
@@ -75,7 +88,8 @@ class VectorSearchRepository:
             .where(
                 DocumentChunk.embedding.is_not(None),
                 DocumentChunkSet.is_active.is_(True),
-                DocumentChunkSet.document_version_id == Document.indexed_version_id,
+                DocumentChunkSet.document_version_id
+                == Document.indexed_version_id,
                 Document.indexed_version_id == DocumentVersion.id,
                 Document.is_active.is_(True),
                 WebsiteSource.is_active.is_(True),
@@ -87,29 +101,12 @@ class VectorSearchRepository:
 
         result = await self.session.execute(statement)
 
-        rows = result.all()
+        rows = result.mappings().all()
 
         return [
             {
-                "chunk_id": chunk.id,
-                "chunk_index": chunk.chunk_index,
-                "content": chunk.content,
-                "token_count": chunk.token_count,
-                "metadata": chunk.chunk_metadata,
-                "document_id": chunk.chunk_set.document_version.document_id
-                    if chunk.chunk_set and chunk.chunk_set.document_version
-                    else None,
-                "document_title": document_title,
-                "source_url": source_url,
-                "document_version_id": chunk.chunk_set.document_version_id,
-                "version_number": version_number,
-                "similarity_score": float(score),
+                **dict(row),
+                "similarity_score": float(row["similarity_score"]),
             }
-            for (
-                chunk,
-                document_title,
-                source_url,
-                version_number,
-                score,
-            ) in rows
+            for row in rows
         ]
