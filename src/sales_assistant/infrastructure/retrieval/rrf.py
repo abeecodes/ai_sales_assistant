@@ -20,7 +20,7 @@ class ReciprocalRankFusion:
         ranked_lists: list[list[dict[str, Any]]],
         top_k: int = 10,
     ) -> list[dict[str, Any]]:
-
+    
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50.")
 

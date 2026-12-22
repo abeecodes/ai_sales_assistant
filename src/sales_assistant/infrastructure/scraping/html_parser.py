@@ -4,7 +4,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup, Tag
 
 
-HEADING_TAGS = {"h1", "h2", "h3", "h4"}
+HEADING_TAGS = {f"h{i}" for i in range(1, 7)}
 
 REMOVE_SELECTORS = [
     "script",
@@ -34,7 +34,11 @@ def clean_text(element: Tag) -> str:
 def extract_table(table: Tag) -> dict:
     rows = []
 
+    # Only extract rows belonging to this table, not nested tables.
     for tr in table.find_all("tr"):
+        if tr.find_parent("table") is not table:
+            continue
+
         cells = []
 
         for cell in tr.find_all(["th", "td"], recursive=False):
@@ -48,7 +52,7 @@ def extract_table(table: Tag) -> dict:
         if cells:
             rows.append(cells)
 
-    caption = table.find("caption")
+    caption = table.find("caption", recursive=False)
 
     return {
         "caption": clean_text(caption) if caption else "",
@@ -60,10 +64,13 @@ def extract_list(list_element: Tag) -> dict:
     items = []
 
     for item in list_element.find_all("li", recursive=False):
-        items.append(clean_text(item))
+        item_text = clean_text(item)
+
+        if item_text:
+            items.append(item_text)
 
     return {
-        "type": list_element.name,
+        "list_type": list_element.name,
         "items": items,
     }
 
@@ -74,11 +81,7 @@ def parse_html(html: str, page_url: str = "") -> dict:
     for element in soup.select(",".join(REMOVE_SELECTORS)):
         element.decompose()
 
-    title = (
-        clean_text(soup.title)
-        if soup.title
-        else ""
-    )
+    title = clean_text(soup.title) if soup.title else ""
 
     main = (
         soup.find("main")
@@ -91,9 +94,12 @@ def parse_html(html: str, page_url: str = "") -> dict:
     headings = []
     blocks = []
     tables = []
-    section_path = []
 
-    def walk(element):
+    def walk(element: Tag, inherited_path: list):
+        # Each container gets its own path. Headings inside a nested
+        # container won't accidentally affect unrelated parent siblings.
+        section_path = list(inherited_path)
+
         for child in element.children:
             if not isinstance(child, Tag):
                 continue
@@ -111,7 +117,7 @@ def parse_html(html: str, page_url: str = "") -> dict:
                         "text": heading_text,
                     })
 
-                    section_path[:] = [
+                    section_path = [
                         item for item in section_path
                         if item["level"] < level
                     ]
@@ -144,7 +150,8 @@ def parse_html(html: str, page_url: str = "") -> dict:
                 if result["items"]:
                     blocks.append({
                         "type": "list",
-                        **result,
+                        "list_type": result["list_type"],
+                        "items": result["items"],
                         "section": list(section_path),
                     })
 
@@ -161,11 +168,12 @@ def parse_html(html: str, page_url: str = "") -> dict:
                     })
 
             else:
-                walk(child)
+                walk(child, section_path)
 
-    walk(main)
+    walk(main, [])
 
     links = []
+    seen_urls = set()
 
     for anchor in main.find_all("a", href=True):
         href = anchor["href"].strip()
@@ -173,24 +181,29 @@ def parse_html(html: str, page_url: str = "") -> dict:
         if not href:
             continue
 
+        url = urljoin(page_url, href) if page_url else href
+
+        # Keep the first occurrence of each URL.
+        if url in seen_urls:
+            continue
+
+        seen_urls.add(url)
+
         links.append({
             "text": clean_text(anchor),
-            "url": urljoin(page_url, href) if page_url else href,
+            "url": url,
         })
 
     text_parts = []
 
     for block in blocks:
-
         if block["type"] == "table":
             if block["caption"]:
                 text_parts.append(block["caption"])
 
             for row in block["rows"]:
                 text_parts.append(
-                    " | ".join(
-                        cell["text"] for cell in row
-                    )
+                    " | ".join(cell["text"] for cell in row)
                 )
 
         elif block["type"] == "list":

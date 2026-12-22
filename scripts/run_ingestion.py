@@ -2,6 +2,8 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
+from datetime import datetime
 
 from sales_assistant.infrastructure.database.session import (
     AsyncSessionLocal,
@@ -31,12 +33,28 @@ async def main() -> None:
     try:
         result = await pipeline.run()
 
+        # Save complete pipeline summary.
+        output_path = Path("ingestion_summary.json")
+
+        with output_path.open(
+            "w",
+            encoding="utf-8",
+        ) as file:
+            json.dump(
+                result,
+                file,
+                indent=4,
+                default=str,
+                ensure_ascii=False,
+            )
+
         print("\n========== PIPELINE SUMMARY ==========")
 
         print(json.dumps(
             result,
             indent=4,
             default=str,
+            ensure_ascii=False,
         ))
 
         print("======================================\n")
@@ -48,6 +66,11 @@ async def main() -> None:
             result["pages_ingested"],
             result["pages_indexed"],
             result["indexing_failures"],
+        )
+
+        logger.info(
+            "Pipeline summary saved to: %s",
+            output_path.resolve(),
         )
 
     except Exception:

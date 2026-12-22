@@ -5,22 +5,37 @@ import unicodedata
 from typing import Any
 
 
+
 def normalize_text(value: str) -> str:
     """
-    Normalize text without changing its meaning.
+    Normalize Unicode and whitespace while preserving
+    meaningful paragraph and section boundaries.
     """
     value = unicodedata.normalize("NFKC", value)
 
+    # Normalize line endings.
     value = value.replace("\r\n", "\n")
     value = value.replace("\r", "\n")
 
-    # Normalize horizontal whitespace.
-    value = re.sub(r"[ \t]+", " ", value)
+    # Remove invisible formatting characters.
+    value = value.replace("\ufeff", "")
+    value = value.replace("\u200b", "")
+    value = value.replace("\u00ad", "")
 
-    # Remove whitespace surrounding line breaks.
-    value = re.sub(r" *\n *", "\n", value)
+    # Normalize non-breaking and other Unicode spaces.
+    value = re.sub(
+        r"[\t\f\v\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+",
+        " ",
+        value,
+    )
 
-    # Collapse excessive blank lines.
+    # Remove horizontal whitespace around line breaks.
+    value = re.sub(r"[ ]*\n[ ]*", "\n", value)
+
+    # Collapse repeated spaces.
+    value = re.sub(r" {2,}", " ", value)
+
+    # Preserve paragraph separation, remove excessive blank lines.
     value = re.sub(r"\n{3,}", "\n\n", value)
 
     return value.strip()

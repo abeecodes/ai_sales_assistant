@@ -72,7 +72,7 @@ async def test_query_contains_full_text_search(repository, session):
     sql = str(compiled).lower()
 
     assert "to_tsvector" in sql
-    assert "plainto_tsquery" in sql
+    assert "websearch_to_tsquery" in sql
     assert "@@" in sql
 
 

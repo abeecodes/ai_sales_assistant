@@ -33,6 +33,10 @@ class RetrievalMetrics(BaseModel):
 
     retrieved_chunks: int
     context_blocks: int
+    recall_at_5: float
+    recall_at_10: float
+    mrr: float
+    ndcg_at_5: float
 
 
 class EvaluationResult(BaseModel):
