@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     )
     scraper_user_agent: str = "DubaiBusinessSetupAssistant/0.1"
     scraper_request_timeout_seconds: int = 20
-    scraper_max_pages: int = 250
+    scraper_max_pages: int = 350
     scraper_delay_seconds: float = 1.0
 
     # PostgreSQL

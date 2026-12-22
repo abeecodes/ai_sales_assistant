@@ -1,11 +1,19 @@
 
+from typing import Protocol
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sales_assistant.infrastructure.llm.base import BaseLLMProvider
 from sales_assistant.infrastructure.llm.factory import LLMProviderFactory
 from sales_assistant.infrastructure.llm.schemas import LLMRequest
 
+from sales_assistant.modules.retrieval.schemas import (
+    RetrievalRequest,
+    AssembledContext,
+)
+
 from sales_assistant.modules.retrieval.pipeline import RetrievalPipeline
+
 from sales_assistant.modules.generation.prompt_builder import PromptBuilder
 
 from sales_assistant.modules.generation.schemas import (
@@ -13,6 +21,18 @@ from sales_assistant.modules.generation.schemas import (
     GenerationResponse,
     SourceReference,
 )
+
+
+class RetrievalPipelineProtocol(Protocol):
+    """
+    Interface shared by standard and query-enhanced pipelines.
+    """
+
+    async def run(
+        self,
+        request: RetrievalRequest,
+    ) -> AssembledContext:
+        ...
 
 
 class GenerationService:
@@ -26,7 +46,7 @@ class GenerationService:
         self,
         session: AsyncSession | None = None,
         provider: BaseLLMProvider | None = None,
-        retrieval_pipeline: RetrievalPipeline | None = None,
+        retrieval_pipeline: RetrievalPipelineProtocol | None = None,
         prompt_builder: PromptBuilder | None = None,
     ) -> None:
 
@@ -37,7 +57,9 @@ class GenerationService:
             )
 
         self.retrieval_pipeline = (
-            retrieval_pipeline or RetrievalPipeline(session=session)
+            retrieval_pipeline
+            if retrieval_pipeline is not None
+            else RetrievalPipeline(session=session)
         )
 
         self.provider = provider or LLMProviderFactory.create()
@@ -125,7 +147,4 @@ class GenerationService:
         )
 
     async def close(self) -> None:
-        """
-        Close the provider when this service owns its lifecycle.
-        """
         await self.provider.close()

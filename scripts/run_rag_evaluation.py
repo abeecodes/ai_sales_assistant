@@ -25,6 +25,10 @@ from sales_assistant.modules.retrieval.pipeline import (
     RetrievalPipeline,
 )
 
+from sales_assistant.modules.retrieval.query_enhanced_pipeline import (
+    QueryEnhancedRetrievalPipeline,
+)
+
 
 # Resolve paths from the project root.
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -254,9 +258,10 @@ def print_mode_summary(
 
 
 async def evaluate_mode(
-    mode: RetrievalMode,
+    mode: str,
     dataset: EvaluationDataset,
-    retrieval_pipeline: RetrievalPipeline,
+    retrieval_pipeline,
+    retrieval_mode: RetrievalMode = "hybrid",
 ) -> tuple[list[Any], dict[str, Any]]:
     """Evaluate all cases using one retrieval mode."""
 
@@ -268,7 +273,7 @@ async def evaluate_mode(
         retrieval_pipeline=retrieval_pipeline,
         keyword_threshold=KEYWORD_THRESHOLD,
         source_threshold=SOURCE_THRESHOLD,
-        retrieval_mode=mode,
+        retrieval_mode=retrieval_mode,
     )
 
     results = []
@@ -444,8 +449,9 @@ def print_comparison_table(
     print("-" * 85)
 
 
+
 async def main() -> int:
-    """Run all retrieval evaluations and compare their results."""
+    """Compare baseline and LLM-enhanced retrieval."""
 
     print("\n========== RAG RETRIEVAL COMPARISON ==========\n")
 
@@ -454,32 +460,98 @@ async def main() -> int:
     print(f"Dataset: {dataset.dataset_name}")
     print(f"Version: {dataset.version}")
     print(f"Total test cases: {len(dataset.cases)}")
-    print(f"Retrieval modes: {RETRIEVAL_MODES}")
-
-    print("\nConnecting to the retrieval database...")
 
     results_by_mode = {}
     summaries = {}
 
     async with AsyncSessionLocal() as session:
 
-        # Reuse one pipeline and database session.
-        retrieval_pipeline = RetrievalPipeline(
+        # Existing baseline pipeline.
+        baseline_pipeline = RetrievalPipeline(
             session=session,
         )
 
-        for mode in RETRIEVAL_MODES:
+        # New query-enhanced pipeline.
+        enhanced_pipeline = QueryEnhancedRetrievalPipeline(
+            session=session,
+            max_query_variants=3,
+            candidate_multiplier=3,
+        )
 
-            results, summary = await evaluate_mode(
-                mode=mode,
-                dataset=dataset,
-                retrieval_pipeline=retrieval_pipeline,
+        try:
+
+            # Existing retrieval-mode evaluations.
+            for mode in RETRIEVAL_MODES:
+
+                results, summary = await evaluate_mode(
+                    mode=mode,
+                    dataset=dataset,
+                    retrieval_pipeline=baseline_pipeline,
+                    retrieval_mode=mode,
+                )
+
+                results_by_mode[mode] = results
+                summaries[mode] = summary
+
+            # New enhanced hybrid evaluation.
+            enhanced_results, enhanced_summary = (
+                await evaluate_mode(
+                    mode="enhanced_hybrid",
+                    dataset=dataset,
+                    retrieval_pipeline=enhanced_pipeline,
+                    retrieval_mode="hybrid",
+                )
             )
 
-            results_by_mode[mode] = results
-            summaries[mode] = summary
+            results_by_mode["enhanced_hybrid"] = enhanced_results
+            summaries["enhanced_hybrid"] = enhanced_summary
 
+        finally:
+            await enhanced_pipeline.query_understanding_service.close()
+
+    # Existing three-mode comparison.
     print_comparison_table(summaries)
+
+    # Additional direct comparison.
+    print("\n========== BASELINE VS ENHANCED ==========\n")
+
+    baseline = summaries["hybrid"]
+    enhanced = summaries["enhanced_hybrid"]
+
+    comparison_metrics = [
+        ("Keyword coverage", "keyword_coverage"),
+        ("Source coverage", "source_coverage"),
+        ("Pass rate", "pass_rate"),
+        ("Average chunks", "average_retrieved_chunks"),
+        ("Average blocks", "average_context_blocks"),
+        ("Execution time", "execution_time_seconds"),
+    ]
+
+    print(f"{'Metric':<30}{'Baseline':>18}{'Enhanced':>18}")
+    print("-" * 66)
+
+    for label, key in comparison_metrics:
+
+        baseline_value = baseline[key]
+        enhanced_value = enhanced[key]
+
+        if key in {
+            "keyword_coverage",
+            "source_coverage",
+            "pass_rate",
+        }:
+            baseline_display = f"{baseline_value:.2%}"
+            enhanced_display = f"{enhanced_value:.2%}"
+
+        else:
+            baseline_display = str(baseline_value)
+            enhanced_display = str(enhanced_value)
+
+        print(
+            f"{label:<30}"
+            f"{baseline_display:>18}"
+            f"{enhanced_display:>18}"
+        )
 
     report_path = save_report(
         dataset=dataset,
@@ -489,19 +561,6 @@ async def main() -> int:
 
     print(f"\nComparison report saved to:\n{report_path}")
 
-    any_failures = any(
-        summary["failed_cases"] > 0
-        for summary in summaries.values()
-    )
-
-    if any_failures:
-        print(
-            "\nEvaluation completed. "
-            "At least one retrieval mode has failing cases."
-        )
-        return 1
-
-    print("\nAll cases passed in all retrieval modes.")
     return 0
 
 

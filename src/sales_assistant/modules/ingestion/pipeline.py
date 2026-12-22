@@ -328,6 +328,9 @@ class IngestionPipeline:
                 else:
                     result["pages_already_indexed"] += 1
 
+                    if current_version_id is not None:
+                        indexed_version_id = str(current_version_id)
+
                 # ---------------------------------------------------------
                 # 5. Record page result.
                 # ---------------------------------------------------------
@@ -343,17 +346,6 @@ class IngestionPipeline:
                     "version_number": versioning.version_number,
                     "content_changed": versioning.content_changed,
                     "chunks_created": chunks_created,
-                })
-
-
-                result["page_results"].append({
-                    "url": page_url,
-                    "status": "completed",
-                    "title": ingestion_result.title,
-                    "document_id": str(versioning.document_id),
-                    "version_id": str(versioning.version_id),
-                    "version_number": versioning.version_number,
-                    "content_changed": versioning.content_changed,
                 })
 
             except Exception as exc:

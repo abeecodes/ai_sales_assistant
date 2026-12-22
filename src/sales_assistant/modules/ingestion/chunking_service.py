@@ -343,19 +343,23 @@ class DocumentChunkingService:
                         "the expected chunk count."
                     )
 
-                # Deactivate the previous active set for this version.
+                # Deactivate all previously active chunk sets belonging
+                # to other versions of this document.
                 await session.execute(
                     update(DocumentChunkSet)
                     .where(
-                        DocumentChunkSet.document_version_id
-                        == document_version_id,
+                        DocumentChunkSet.document_version_id.in_(
+                            select(DocumentVersion.id).where(
+                                DocumentVersion.document_id == document_id
+                            )
+                        ),
                         DocumentChunkSet.id != chunk_set.id,
                         DocumentChunkSet.is_active.is_(True),
                     )
                     .values(is_active=False)
                 )
 
-                # Activate only after all records are persisted.
+                # Activate the successfully persisted chunk set.
                 chunk_set.is_active = True
 
                 # Publish the successfully indexed version.
