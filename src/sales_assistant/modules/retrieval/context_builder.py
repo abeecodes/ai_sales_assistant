@@ -108,6 +108,7 @@ class ContextBuilder:
             + len(chunk.content.strip())
         )
 
+    
     def _remove_duplicates(
         self,
         chunks: list[RetrievedChunk],
@@ -115,25 +116,34 @@ class ContextBuilder:
 
         unique_chunks = []
         seen_ids = set()
+        seen_content = set()
 
         for chunk in chunks:
+            normalized_content = self._normalize(chunk.content)
 
-            if not self._normalize(chunk.content):
+            if not normalized_content:
                 continue
 
             if chunk.chunk_id in seen_ids:
                 continue
 
+            if normalized_content in seen_content:
+                continue
+
             seen_ids.add(chunk.chunk_id)
+            seen_content.add(normalized_content)
             unique_chunks.append(chunk)
 
         return unique_chunks
 
+
+    
     def _select_chunks(
         self,
         chunks: list[RetrievedChunk],
     ) -> tuple[list[RetrievedChunk], list[dict[str, Any]]]:
 
+        # Rank all chunks by retrieval relevance.
         ranked_chunks = sorted(
             chunks,
             key=self._get_score,
@@ -143,17 +153,9 @@ class ContextBuilder:
         selected_chunks = []
         selection_diagnostics = []
 
-        selected_ids = set()
-        selected_document_counts = defaultdict(int)
-
         used_chars = 0
 
-        def try_select(
-            chunk: RetrievedChunk,
-            selection_stage: str,
-        ) -> bool:
-
-            nonlocal used_chars
+        for chunk in ranked_chunks:
 
             needs_separator = bool(selected_chunks)
 
@@ -178,18 +180,12 @@ class ContextBuilder:
                     "remaining_budget": remaining_chars,
                     "selected": False,
                     "reason": "character_budget_exceeded",
-                    "stage": selection_stage,
+                    "stage": "relevance_ranked",
                 })
 
-                return False
+                continue
 
             selected_chunks.append(chunk)
-            selected_ids.add(chunk.chunk_id)
-
-            selected_document_counts[
-                self._get_document_key(chunk)
-            ] += 1
-
             used_chars += required_chars
 
             selection_diagnostics.append({
@@ -204,40 +200,11 @@ class ContextBuilder:
                 ),
                 "selected": True,
                 "reason": "selected",
-                "stage": selection_stage,
+                "stage": "relevance_ranked",
             })
 
-            return True
-
-        # Stage 1: Give each document an initial opportunity.
-        documents_seen = set()
-
-        for chunk in ranked_chunks:
-
-            document_key = self._get_document_key(chunk)
-
-            if document_key in documents_seen:
-                continue
-
-            documents_seen.add(document_key)
-
-            try_select(
-                chunk,
-                selection_stage="source_diversity",
-            )
-
-        # Stage 2: Fill remaining budget using relevance ranking.
-        for chunk in ranked_chunks:
-
-            if chunk.chunk_id in selected_ids:
-                continue
-
-            try_select(
-                chunk,
-                selection_stage="relevance_fill",
-            )
-
         return selected_chunks, selection_diagnostics
+
 
     def _group_adjacent_chunks(
         self,

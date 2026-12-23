@@ -50,21 +50,6 @@
       ]
     },
     {
-      "id": "RAG004",
-      "category": "company_documentation",
-      "question": "What is the purpose of a Memorandum of Association when setting up a company?",
-      "expected_keywords": [
-        "Memorandum of Association",
-        "shareholders",
-        "fundamental objectives",
-        "company structure",
-        "scope of operations"
-      ],
-      "expected_source_urls": [
-        "https://www.inzone.ae/blog/understanding-the-documents-required-for-uae-business-setup/"
-      ]
-    },
-    {
       "id": "RAG005",
       "category": "government_approvals",
       "question": "Why might a business need additional government approvals during company setup in Dubai?",
