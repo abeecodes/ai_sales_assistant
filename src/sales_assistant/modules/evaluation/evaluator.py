@@ -15,7 +15,6 @@ from sales_assistant.modules.retrieval.schemas import (
     AssembledContext,
 )
 
-import inspect
 
 RetrievalMode = Literal["semantic", "keyword", "hybrid"]
 

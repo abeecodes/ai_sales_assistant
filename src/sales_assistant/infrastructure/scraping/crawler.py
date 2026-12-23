@@ -1,10 +1,7 @@
 
-from __future__ import annotations
-
 import asyncio
 from collections import deque
-
-import httpx
+from urllib.parse import urlsplit
 
 from sales_assistant.core.config import settings
 from sales_assistant.infrastructure.scraping.client import WebsiteClient
@@ -22,13 +19,6 @@ from sales_assistant.infrastructure.scraping.link_discoverer import (
 )
 from sales_assistant.infrastructure.scraping.pdf_discoverer import (
     is_pdf_url,
-)
-from sales_assistant.infrastructure.scraping.page_validator import (
-    validate_html_page,
-    is_archive_url,
-)
-from sales_assistant.infrastructure.scraping.url_scope import (
-    is_excluded_url,
 )
 
 
@@ -50,13 +40,15 @@ class WebsiteCrawler:
 
         queue = deque([self.initial_url])
 
+        # URLs that have already been requested.
         visited = set()
+
+        # Final canonical URLs already processed.
         processed_urls = set()
 
         pages = []
         pdf_urls = set()
         errors = []
-        rejected_pages = []
 
         async with WebsiteClient() as client:
 
@@ -65,13 +57,6 @@ class WebsiteCrawler:
                 current_url = queue.popleft()
 
                 if current_url in visited:
-                    continue
-
-                if is_excluded_url(current_url):
-                    print(
-                        f"  OUT OF SCOPE: {current_url}",
-                        flush=True,
-                    )
                     continue
 
                 if not self.validator.is_allowed(current_url):
@@ -92,6 +77,7 @@ class WebsiteCrawler:
                         str(response.url)
                     )
 
+                    # Reject redirects outside the approved hostname.
                     if not self.validator.is_allowed(final_url):
                         errors.append({
                             "url": current_url,
@@ -105,13 +91,7 @@ class WebsiteCrawler:
                         )
                         continue
 
-                    if is_excluded_url(final_url):
-                        print(
-                            f"  REDIRECTED TO EXCLUDED URL: {final_url}",
-                            flush=True,
-                        )
-                        continue
-
+                    # Avoid processing the same final URL twice.
                     if final_url in processed_urls:
                         print(
                             f"  DUPLICATE: Already processed {final_url}",
@@ -120,11 +100,10 @@ class WebsiteCrawler:
                         continue
 
                     content_type = response.headers.get(
-                        "content-type",
-                        "",
+                        "content-type", ""
                     ).lower()
 
-                    # PDF discovery
+                    # Detect PDFs using the URL or response headers.
                     if (
                         "application/pdf" in content_type
                         or is_pdf_url(final_url)
@@ -138,7 +117,6 @@ class WebsiteCrawler:
                         )
                         continue
 
-                    # Ignore unsupported content types.
                     if not any(
                         content_type.startswith(allowed)
                         for allowed in (
@@ -148,162 +126,65 @@ class WebsiteCrawler:
                     ):
                         continue
 
-                    html = response.text
+                    processed_urls.add(final_url)
 
+                    html = response.text
                     parsed = parse_html(
                         html,
                         page_url=final_url,
                     )
 
-                    # Discover links BEFORE validating the page.
-                    # Rejected archive pages can still expose
-                    # useful article and service URLs.
-                    links = parsed.get("links", [])
-
-                    for link in links:
-                        normalized_link = normalize_url(link)
-
-                        if is_excluded_url(normalized_link):
-                            continue
-
-                        if not self.validator.is_allowed(
-                            normalized_link
-                        ):
-                            continue
-
-                        if normalized_link in visited:
-                            continue
-
-                        if normalized_link in processed_urls:
-                            continue
-
-                        if normalized_link not in queue:
-                            queue.append(normalized_link)
-
-                    # Validate the page before ingestion.
-                    validation = validate_html_page(
-                        url=final_url,
-                        status_code=response.status_code,
-                        html=html,
-                        title=parsed.get("title", ""),
-                        extracted_text=parsed.get("text", ""),
-                    )
-
-                    processed_urls.add(final_url)
-
-                    if not validation.is_valid:
-
-                        rejection = {
-                            "url": final_url,
-                            "status_code": response.status_code,
-                            "reason": validation.reason,
-                            "is_archive": validation.is_archive,
-                            "meaningful_character_count": (
-                                validation.meaningful_character_count
-                            ),
-                        }
-
-                        rejected_pages.append(rejection)
-
-                        print(
-                            f"  REJECTED: {validation.reason} "
-                            f"({validation.meaningful_character_count} chars) "
-                            f"{final_url}",
-                            flush=True,
-                        )
-
-                        continue
-
-                    # Only validated pages enter the accepted list.
                     pages.append({
                         "url": final_url,
                         "status_code": response.status_code,
-                        "html": html,
-                        "title": parsed.get("title", ""),
-                        "headings": parsed.get("headings", []),
-                        "text": parsed.get("text", ""),
-                        "blocks": parsed.get("blocks", []),
-                        "tables": parsed.get("tables", []),
-                        "links": links,
+                        "html":html,
+                        "title": parsed["title"],
+                        "headings": parsed["headings"],
+                        "text": parsed["text"],
+                        "blocks": parsed["blocks"],
+                        "tables": parsed["tables"],
+                        "links": parsed["links"],
                     })
 
                     print(
-                        f"  SUCCESS: {parsed.get('title', '')}",
+                        f"  SUCCESS: {parsed['title']}",
                         flush=True,
                     )
 
-                except httpx.HTTPStatusError as exc:
-
-                    status_code = exc.response.status_code
-
-                    failed_url = normalize_url(
-                        str(exc.response.url)
+                    links = discover_internal_links(
+                        html=html,
+                        page_url=final_url,
+                        validator=self.validator,
                     )
 
-                    archive = is_archive_url(failed_url)
+                    for link in links:
 
-                    reason = (
-                        "broken_archive_page"
-                        if archive and status_code == 404
-                        else "http_status_error"
-                    )
+                        if link in visited or link in processed_urls:
+                            continue
 
-                    processed_urls.add(failed_url)
-
-                    rejected_pages.append({
-                        "url": failed_url,
-                        "status_code": status_code,
-                        "reason": reason,
-                        "is_archive": archive,
-                        "meaningful_character_count": 0,
-                    })
-
-                    print(
-                        f"  HTTP REJECTED: {status_code} "
-                        f"{reason} {failed_url}",
-                        flush=True,
-                    )
-
-                except httpx.RequestError as exc:
-
-                    errors.append({
-                        "url": current_url,
-                        "error": str(exc),
-                    })
-
-                    print(
-                        f"  REQUEST ERROR: {current_url} | {exc}",
-                        flush=True,
-                    )
+                        if link not in queue:
+                            queue.append(link)
 
                 except Exception as exc:
-
                     errors.append({
                         "url": current_url,
                         "error": str(exc),
                     })
 
                     print(
-                        f"  PROCESSING ERROR: {current_url} | {exc}",
+                        f"  ERROR: {exc}",
                         flush=True,
                     )
 
-                if self.delay > 0:
+                if queue:
                     await asyncio.sleep(self.delay)
 
-        result = {
+        return {
             "initial_url": self.initial_url,
-            "allowed_hostname": self.validator.hostname,
+            "allowed_hostname": self.validator.allowed_hostname,
             "pages_crawled": len(pages),
-            "pages_visited": len(visited),
             "pdfs_discovered": len(pdf_urls),
-            "rejected_pages_count": len(rejected_pages),
-            "errors": errors,
             "pages": pages,
             "pdf_urls": sorted(pdf_urls),
-            "rejected_pages": rejected_pages,
-            "queue_remaining": len(queue),
-            "max_pages": self.max_pages,
+            "errors": errors,
         }
-
-        return result

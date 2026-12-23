@@ -136,8 +136,8 @@ def diagnose_context_selection(
     context_builder: ContextBuilder,
 ) -> tuple[dict, list]:
     """
-    Reproduce ContextBuilder's selection stages and preserve
-    its detailed selection diagnostics.
+    Reproduce ContextBuilder's selection stages to identify
+    duplicate removal and context-budget exclusion.
     """
 
     returned_chunks = response.results
@@ -146,8 +146,8 @@ def diagnose_context_selection(
         returned_chunks
     )
 
-    selected_chunks, selection_diagnostics = (
-        context_builder._select_chunks(unique_chunks)
+    selected_chunks = context_builder._select_chunks(
+        unique_chunks
     )
 
     returned_ids = {
@@ -166,6 +166,7 @@ def diagnose_context_selection(
     }
 
     duplicate_ids = returned_ids - unique_ids
+
     budget_excluded_ids = unique_ids - selected_ids
 
     return (
@@ -177,10 +178,10 @@ def diagnose_context_selection(
             "budget_excluded_chunk_ids": sorted(
                 budget_excluded_ids
             ),
-            "selection_diagnostics": selection_diagnostics,
         },
         selected_chunks,
     )
+
 
 async def diagnose_case(
     case,
@@ -474,22 +475,7 @@ async def diagnose_case(
         "Selected expected sources: "
         f"{sorted(selected_expected_sources)}"
     )
-    print(
-        "Budget exclusions: "
-        f"{len(budget_excluded_ids)}"
-    )
-    print("\n--- DETAILED CONTEXT SELECTION DECISIONS ---")
 
-    for item in selection_info["selection_diagnostics"]:
-        print(
-            f"\nChunk ID: {item['chunk_id']}"
-            f"\nDocument: {item['document_title']}"
-            f"\nStage: {item['stage']}"
-            f"\nSelected: {item['selected']}"
-            f"\nReason: {item['reason']}"
-            f"\nCharacters required: {item['characters_required']}"
-            f"\nRemaining budget: {item['remaining_budget']}"
-        )
     # Keep the full context in the JSON report for inspection.
     result = {
         "case_id": case.id,

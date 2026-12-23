@@ -134,8 +134,6 @@ crawl_test_results*.json
 *_comparison.json
 *_diagnostics.json
 *_summary.json
-*_audit.json
-*_audit.csv
 debug_extracted_content.txt
 
 # Temporary/debug outputs
