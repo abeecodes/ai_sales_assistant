@@ -14,7 +14,17 @@ async def main():
     print("Allowed hostname:", result["allowed_hostname"])
     print("Pages crawled:", result["pages_crawled"])
     print("PDFs discovered:", result["pdfs_discovered"])
+    print("Rejected pages:", len(result["rejected_pages"]))
     print("Errors:", len(result["errors"]))
+
+    print("\n========== REJECTED PAGES ==========")
+
+    for page in result["rejected_pages"]:
+        print("URL:", page["url"])
+        print("Status:", page.get("status_code"))
+        print("Reason:", page["reason"])
+        print("Archive URL:", page.get("is_archive_url"))
+        print("-" * 60)
 
     print("\n========== DISCOVERED PAGES ==========")
 
