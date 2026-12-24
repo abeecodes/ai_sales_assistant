@@ -29,7 +29,9 @@ from sales_assistant.modules.retrieval.schemas import (
 from sales_assistant.modules.retrieval.service import (
     RetrievalService,
 )
-
+from sales_assistant.modules.query_understanding.metadata_filter_builder import (
+    build_metadata_filters,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -122,15 +124,16 @@ class QueryEnhancedRetrievalPipeline:
 
         return queries
 
-    async def _understand_query(
+    
+    async def _understand_query_with_filters(
         self,
         query: str,
-    ) -> list[str]:
+    ) -> tuple[list[str], Any]:
         """
-        Generate search variants.
+        Understand the query and generate metadata filters.
 
-        If query understanding fails, fall back to the
-        original query so retrieval can still proceed.
+        Returns query variants and optional metadata filters.
+        Falls back to the original query without filters on failure.
         """
 
         try:
@@ -140,19 +143,46 @@ class QueryEnhancedRetrievalPipeline:
                 )
             )
 
-            return self._unique_queries(
+            queries = self._unique_queries(
                 original_query=query,
                 expanded_queries=understanding.expanded_queries,
                 limit=self.max_query_variants,
             )
 
+            metadata_filters = build_metadata_filters(understanding)
+
+            logger.info(
+                "Query understanding completed. Intent=%s, filters=%s",
+                getattr(understanding, "intent", "unknown"),
+                metadata_filters.model_dump(),
+            )
+
+            return queries, metadata_filters
+
         except Exception:
             logger.exception(
                 "Query understanding failed. "
-                "Falling back to the original query."
+                "Falling back to unfiltered retrieval."
             )
 
-            return [query]
+            return [query], None
+
+
+    async def _understand_query(
+        self,
+        query: str,
+    ) -> list[str]:
+        """
+        Preserve the original method contract.
+
+        Returns only query variants, maintaining compatibility
+        with existing callers and tests.
+        """
+
+        queries, _ = await self._understand_query_with_filters(query)
+
+        return queries
+
 
     async def _retrieve_multiple_queries(
         self,
@@ -183,6 +213,7 @@ class QueryEnhancedRetrievalPipeline:
                     top_k=candidate_top_k,
                     min_similarity=request.min_similarity,
                     retrieval_mode=mode,
+                    metadata_filters=request.metadata_filters,
                 )
 
                 started_at = time.perf_counter()
@@ -264,23 +295,31 @@ class QueryEnhancedRetrievalPipeline:
             raise ValueError("Search query cannot be empty.")
 
         # Step 1: Understand the customer's question.
-        queries = await self._understand_query(original_query)
+        queries, metadata_filters = (
+            await self._understand_query_with_filters(original_query)
+        )
 
-        # Step 2: Retrieve candidates for every query variant.
+        # Step 2: Attach metadata filters to the retrieval request.
+        filtered_request = request.model_copy(
+            update={
+                "metadata_filters": metadata_filters,
+            }
+        )
+        # Step 3: Retrieve candidates for every query variant.
         ranked_lists, scores_by_chunk = (
             await self._retrieve_multiple_queries(
                 queries=queries,
-                request=request,
+                request=filtered_request,
             )
         )
 
-        # Step 3: Fuse all ranked lists.
+        # Step 4: Fuse all ranked lists.
         fused_results = self.rrf.fuse(
             ranked_lists=ranked_lists,
             top_k=request.top_k,
         )
 
-        # Step 4: Restore original score information and
+        # Step 5: Restore original score information and
         # assign the final RRF score.
         final_chunks = []
 
@@ -307,7 +346,7 @@ class QueryEnhancedRetrievalPipeline:
                 RetrievedChunk.model_validate(result)
             )
 
-        # Step 5: Build context using the original question.
+        # Step 6: Build context using the original question.
         return self.context_builder.build(
             query=original_query,
             chunks=final_chunks,
