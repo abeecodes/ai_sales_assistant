@@ -213,6 +213,46 @@ def print_case_result(result: Any) -> None:
             f"Missing sources: {result.missing_sources}"
         )
 
+    diagnostics = getattr(result, "diagnostics", {}) or {}
+    stage_trace = diagnostics.get("stage_trace", {})
+    keyword_trace = stage_trace.get("keyword_trace", [])
+
+    if keyword_trace:
+        print("\\nKeyword retrieval vs. context-selection trace:")
+        for item in keyword_trace:
+            keyword = item.get("keyword")
+            candidate_found = item.get(
+                "matched_in_retrieved_candidate_text", False
+            )
+            context_found = item.get("matched_in_final_context", False)
+
+            if context_found:
+                outcome = "present in final context"
+            elif candidate_found:
+                outcome = "retrieved, then excluded during context selection"
+            else:
+                outcome = "not found in retrieved candidate text"
+
+            print(f"  - {keyword}: {outcome}")
+
+    source_trace = stage_trace.get("source_trace", [])
+    if source_trace:
+        print("\\nExpected source trace:")
+        for item in source_trace:
+            url = item.get("expected_source_url")
+            in_candidates = item.get(
+                "present_in_retrieved_candidates", False
+            )
+            in_context = item.get("present_in_final_context", False)
+
+            if in_context:
+                outcome = "present in final context"
+            elif in_candidates:
+                outcome = "retrieved, but not selected"
+            else:
+                outcome = "not retrieved"
+            print(f"  - {url}: {outcome}")
+
 
 def print_mode_summary(
     mode: str,
@@ -321,8 +361,26 @@ def save_report(
         exist_ok=True,
     )
 
+    serialized_results: dict[str, list[dict[str, Any]]] = {}
+
+    for mode, mode_results in results_by_mode.items():
+        serialized_results[mode] = []
+        for result in mode_results:
+            serialized = result.model_dump(mode="json")
+
+            if "diagnostics" not in serialized:
+                raise RuntimeError(
+                    "EvaluationResult is missing the `diagnostics` field. "
+                    "Add `diagnostics: dict[str, Any] = "
+                    "Field(default_factory=dict)` to "
+                    "modules/evaluation/schemas.py before running evaluation."
+                )
+
+            serialized_results[mode].append(serialized)
+
     report = {
         "evaluation_metadata": {
+            "diagnostic_version": "1.0",
             "dataset_name": dataset.dataset_name,
             "dataset_version": dataset.version,
             "dataset_description": dataset.description,
@@ -335,13 +393,7 @@ def save_report(
             "total_cases_per_mode": len(dataset.cases),
         },
         "comparison": summaries,
-        "results": {
-            mode: [
-                result.model_dump(mode="json")
-                for result in results
-            ]
-            for mode, results in results_by_mode.items()
-        },
+        "results": serialized_results,
     }
 
     with REPORT_PATH.open(

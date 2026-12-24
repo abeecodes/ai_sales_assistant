@@ -48,7 +48,7 @@ class DocumentChunkingService:
     transaction as chunk-set activation.
     """
 
-    CHUNKER_VERSION = "1.0.0"
+    CHUNKER_VERSION = "1.1.0"
 
     def __init__(
         self,
@@ -60,7 +60,11 @@ class DocumentChunkingService:
         self.chunker = chunker
         self.embedding_provider = embedding_provider
 
-    def _build_processing_profile(self) -> dict[str, Any]:
+    
+    def _build_processing_profile(
+        self,
+        metadata_hash: str = "unclassified",
+    ) -> dict[str, Any]:
         """Return the complete configuration used for processing."""
 
         return {
@@ -81,6 +85,11 @@ class DocumentChunkingService:
                 "dimensions": self.embedding_provider.dimensions,
                 "normalized": True,
             },
+            "metadata": {
+                "metadata_hash": metadata_hash,
+                "schema_version": "1.0.0",
+                "extractor_version": "1.0.0",
+            },
         }
 
     def _generate_profile_hash(
@@ -98,6 +107,39 @@ class DocumentChunkingService:
 
         return generate_content_hash(serialized)
 
+    
+    def _generate_metadata_hash(
+        self,
+        extraction_metadata: dict[str, Any],
+    ) -> str:
+        """
+        Generate a deterministic hash of business metadata.
+
+        Only business metadata and its provenance affect
+        the chunk processing profile.
+        """
+
+        metadata_payload = {
+            "business_metadata": extraction_metadata.get(
+                "business_metadata",
+                {},
+            ),
+            "metadata_provenance": extraction_metadata.get(
+                "metadata_provenance",
+                {},
+            ),
+        }
+
+        serialized = json.dumps(
+            metadata_payload,
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+
+        return generate_content_hash(serialized)
+
+
     async def process_document_version(
         self,
         document_version_id: UUID,
@@ -108,21 +150,6 @@ class DocumentChunkingService:
         Only the document's latest ingested version can be processed.
         """
 
-        profile = self._build_processing_profile()
-        profile_hash = self._generate_profile_hash(profile)
-
-        # Skip embedding generation if this exact profile
-        # has already been successfully indexed.
-        if await self._is_already_processed(
-            document_version_id,
-            profile_hash,
-        ):
-            return ChunkingResult(
-                document_version_id=document_version_id,
-                chunks_created=0,
-                already_processed=True,
-                profile_hash=profile_hash,
-            )
 
         # ---------------------------------------------------------
         # 1. Read document content.
@@ -165,6 +192,32 @@ class DocumentChunkingService:
                 document_data.extraction_metadata or {}
             )
             document_title = document_data.title
+        # ---------------------------------------------------------
+        # Build metadata-aware processing profile.
+        # ---------------------------------------------------------
+
+        metadata_hash = self._generate_metadata_hash(
+            extraction_metadata
+        )
+
+        profile = self._build_processing_profile(
+            metadata_hash
+        )
+
+        profile_hash = self._generate_profile_hash(profile)
+
+        # Skip processing only when both content version and
+        # metadata-aware processing profile are already indexed.
+        if await self._is_already_processed(
+            document_version_id,
+            profile_hash,
+        ):
+            return ChunkingResult(
+                document_version_id=document_version_id,
+                chunks_created=0,
+                already_processed=True,
+                profile_hash=profile_hash,
+            )
 
         # ---------------------------------------------------------
         # 2. Generate chunks.
@@ -215,6 +268,16 @@ class DocumentChunkingService:
 
         source_url = extraction_metadata.get("source_url")
 
+        business_metadata = extraction_metadata.get(
+            "business_metadata",
+            {},
+        )
+
+        metadata_provenance = extraction_metadata.get(
+            "metadata_provenance",
+            {},
+        )
+
         records: list[DocumentChunk] = []
 
         for chunk, embedding in zip(chunks, embeddings):
@@ -231,13 +294,18 @@ class DocumentChunkingService:
                         "chunk_index": chunk.chunk_index,
                         "chunk_size": self.chunker.chunk_size,
                         "chunk_overlap": self.chunker.chunk_overlap,
+
+                        # Business metadata inherited from the page.
+                        "business_metadata": business_metadata,
+
+                        # Metadata classifier information.
+                        "metadata_provenance": metadata_provenance,
+                        "metadata_hash": metadata_hash,
+
+                        # Processing information.
                         "processing_profile_hash": profile_hash,
-                        "embedding_model": (
-                            self.embedding_provider.model_name
-                        ),
-                        "embedding_dimensions": (
-                            self.embedding_provider.dimensions
-                        ),
+                        "embedding_model": self.embedding_provider.model_name,
+                        "embedding_dimensions": self.embedding_provider.dimensions,
                     },
                 )
             )

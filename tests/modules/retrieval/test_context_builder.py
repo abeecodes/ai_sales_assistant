@@ -261,3 +261,126 @@ def test_invalid_context_size_is_rejected():
         match="max_context_chars must be positive",
     ):
         ContextBuilder(max_context_chars=0)
+
+def test_source_diversity_selects_different_documents_first():
+
+    document_a = uuid4()
+    document_b = uuid4()
+
+    version_a = uuid4()
+    version_b = uuid4()
+
+    chunks = [
+        make_chunk(
+            1,
+            "A1 " * 20,
+            document_a,
+            version_a,
+            score=0.99,
+        ),
+        make_chunk(
+            2,
+            "A2 " * 20,
+            document_a,
+            version_a,
+            score=0.98,
+        ),
+        make_chunk(
+            1,
+            "B1 " * 20,
+            document_b,
+            version_b,
+            score=0.80,
+        ),
+    ]
+
+    builder = ContextBuilder(
+        max_context_chars=1000,
+        initial_chunks_per_document=1,
+    )
+
+    result = builder.build(
+        "Company formation",
+        chunks,
+    )
+
+    selected_documents = {
+        block.document_id
+        for block in result.blocks
+    }
+
+    assert document_a in selected_documents
+    assert document_b in selected_documents
+
+    assert result.total_chunks == 3
+
+
+def test_context_selection_uses_actual_rendered_size():
+
+    document_id = uuid4()
+    version_id = uuid4()
+
+    chunks = [
+        make_chunk(
+            1,
+            "First adjacent chunk.",
+            document_id,
+            version_id,
+            score=0.95,
+        ),
+        make_chunk(
+            2,
+            "Second adjacent chunk.",
+            document_id,
+            version_id,
+            score=0.90,
+        ),
+    ]
+
+    builder = ContextBuilder(
+        max_context_chars=1000,
+    )
+
+    result = builder.build(
+        "Company setup",
+        chunks,
+    )
+
+    assert len(result.context_text) <= 1000
+
+    # The source prefix should appear only once.
+    assert result.context_text.count("Source:") == 1
+
+    assert result.total_chunks == 2
+
+
+def test_context_budget_is_never_exceeded():
+
+    chunks = [
+        make_chunk(
+            1,
+            "A" * 200,
+            score=0.99,
+        ),
+        make_chunk(
+            1,
+            "B" * 200,
+            score=0.90,
+        ),
+        make_chunk(
+            1,
+            "C" * 200,
+            score=0.80,
+        ),
+    ]
+
+    builder = ContextBuilder(
+        max_context_chars=350,
+    )
+
+    result = builder.build(
+        "Company setup",
+        chunks,
+    )
+
+    assert len(result.context_text) <= 350

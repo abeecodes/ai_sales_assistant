@@ -19,8 +19,10 @@ class DocumentChunker:
     """
     Splits document content into overlapping token-based chunks.
 
-    Paragraph boundaries are preserved wherever possible.
-    Long paragraphs are split into smaller token windows.
+    Original text formatting, including paragraph boundaries,
+    is preserved wherever possible.
+
+    Long documents are divided into token windows with overlap.
     """
 
     def __init__(
@@ -45,85 +47,67 @@ class DocumentChunker:
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
 
-    
     def chunk_text(self, text: str) -> list[TextChunk]:
-        """Split text into overlapping chunks without exceeding chunk_size."""
+        """
+        Create overlapping token windows while preserving original text.
+
+        Token offsets are used to extract text from the original input,
+        rather than decoding token IDs and losing formatting.
+        """
 
         if not text or not text.strip():
             return []
 
-        paragraphs = [
-            paragraph.strip()
-            for paragraph in text.split("\n")
-            if paragraph.strip()
-        ]
+        encoded = self.tokenizer(
+            text,
+            add_special_tokens=False,
+            return_offsets_mapping=True,
+        )
+
+        token_ids = encoded["input_ids"]
+        offsets = encoded["offset_mapping"]
+
+        if not token_ids:
+            return []
+
+        if len(token_ids) != len(offsets):
+            raise ValueError(
+                "Tokenizer returned mismatched token IDs and offsets."
+            )
 
         chunks: list[TextChunk] = []
-        current_tokens: list[int] = []
 
-        def save_chunk(tokens: list[int]) -> None:
-            if not tokens:
-                return
+        step = self.chunk_size - self.chunk_overlap
 
-            content = self.tokenizer.decode(
-                tokens,
-                skip_special_tokens=True,
-                clean_up_tokenization_spaces=True,
-            ).strip()
+        start_token = 0
+
+        while start_token < len(token_ids):
+
+            end_token = min(
+                start_token + self.chunk_size,
+                len(token_ids),
+            )
+
+            start_char = offsets[start_token][0]
+            end_char = offsets[end_token - 1][1]
+
+            content = text[start_char:end_char].strip()
 
             if content:
                 chunks.append(
                     TextChunk(
                         chunk_index=len(chunks),
                         content=content,
-                        token_count=len(tokens),
+                        token_count=end_token - start_token,
                     )
                 )
 
-        def get_overlap(tokens: list[int]) -> list[int]:
-            if self.chunk_overlap == 0:
-                return []
+            if end_token >= len(token_ids):
+                break
 
-            return tokens[-self.chunk_overlap:]
-
-        for paragraph in paragraphs:
-
-            paragraph_tokens = self.tokenizer.encode(
-                paragraph,
-                add_special_tokens=False,
-            )
-
-            if not paragraph_tokens:
-                continue
-
-            remaining_tokens = paragraph_tokens
-
-            while remaining_tokens:
-
-                available_space = self.chunk_size - len(current_tokens)
-
-                # If the current chunk is full, save it and carry overlap.
-                if available_space <= 0:
-                    save_chunk(current_tokens)
-                    current_tokens = get_overlap(current_tokens)
-                    available_space = self.chunk_size - len(current_tokens)
-
-                # Fill only the available space.
-                tokens_to_add = remaining_tokens[:available_space]
-
-                current_tokens.extend(tokens_to_add)
-                remaining_tokens = remaining_tokens[len(tokens_to_add):]
-
-                # If more paragraph tokens remain, start another chunk.
-                if remaining_tokens:
-                    save_chunk(current_tokens)
-                    current_tokens = get_overlap(current_tokens)
-
-        if current_tokens:
-            save_chunk(current_tokens)
+            start_token += step
 
         return chunks
-
 
 
 def get_document_chunker() -> DocumentChunker:
@@ -132,6 +116,12 @@ def get_document_chunker() -> DocumentChunker:
     tokenizer = AutoTokenizer.from_pretrained(
         settings.embedding_model
     )
+
+    if not tokenizer.is_fast:
+        raise ValueError(
+            "DocumentChunker requires a fast tokenizer "
+            "to preserve original text boundaries."
+        )
 
     return DocumentChunker(
         tokenizer=tokenizer,

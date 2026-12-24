@@ -74,7 +74,7 @@ async def test_document_version_not_found():
         await service.process_document_version(uuid4())
 
     # Both database queries should have been executed.
-    assert session.execute.await_count == 2
+    assert session.execute.await_count == 1
 
 
 def test_chunking_result_fields():

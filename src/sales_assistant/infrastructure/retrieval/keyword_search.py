@@ -12,7 +12,9 @@ from sales_assistant.infrastructure.database.models.source import (
     WebsitePage,
     WebsiteSource,
 )
-
+from sales_assistant.infrastructure.retrieval.metadata_filters import (
+    build_metadata_conditions,
+)
 
 class KeywordSearchRepository:
     """
@@ -29,6 +31,7 @@ class KeywordSearchRepository:
         self,
         query: str,
         top_k: int = 5,
+        metadata_filters=None,
     ) -> list[dict]:
 
         query = query.strip()
@@ -100,6 +103,7 @@ class KeywordSearchRepository:
                 Document.is_active.is_(True),
                 WebsiteSource.is_active.is_(True),
                 search_vector.op("@@")(search_query),
+                *build_metadata_conditions(metadata_filters),
             )
             .order_by(keyword_score.desc())
             .limit(top_k)

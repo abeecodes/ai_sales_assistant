@@ -188,3 +188,42 @@ def test_generation_service_requires_session_or_pipeline():
 
     with pytest.raises(ValueError, match="database session is required"):
         GenerationService()
+
+
+def test_generation_request_defaults_to_hybrid_retrieval():
+
+    request = GenerationRequest(
+        query="What is mainland company formation?"
+    )
+
+    retrieval_request = request.to_retrieval_request()
+
+    assert request.retrieval_mode == "hybrid"
+    assert retrieval_request.retrieval_mode == "hybrid"
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["semantic", "keyword", "hybrid"],
+)
+def test_generation_request_passes_retrieval_mode(mode):
+
+    request = GenerationRequest(
+        query="What is mainland company formation?",
+        retrieval_mode=mode,
+    )
+
+    retrieval_request = request.to_retrieval_request()
+
+    assert retrieval_request.retrieval_mode == mode
+
+
+def test_generation_request_rejects_invalid_retrieval_mode():
+
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        GenerationRequest(
+            query="What is mainland company formation?",
+            retrieval_mode="invalid",
+        )

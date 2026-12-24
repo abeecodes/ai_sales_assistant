@@ -21,9 +21,15 @@ from sales_assistant.infrastructure.database.models.source import (
     WebsitePage,
     WebsiteSource,
 )
+from sales_assistant.infrastructure.database.models.conversation import (
+    Conversation,
+    ConversationMessage,
+    ConversationQualification,
+)
 
 __all__ = [
     "CandidateEvidence", "DiscoveryCandidate", "DiscoveryRun", "Document", "DocumentChunk",
     "DocumentVersion", "KnowledgeReview", "QuestionRequirementLink", "Service", "ServiceQuestion",
-    "ServiceRequirement", "ServiceVersion", "WebsitePage", "WebsiteSource",
+    "ServiceRequirement", "ServiceVersion", "WebsitePage", "WebsiteSource", "Conversation", 
+    "ConversationMessage","ConversationQualification",
 ]

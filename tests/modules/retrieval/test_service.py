@@ -142,8 +142,9 @@ async def test_retrieve_calls_vector_repository(
 
     service.vector_repository.search.assert_awaited_once_with(
         query_embedding=[0.1] * 384,
-        top_k=10,
+        top_k=20,
         min_similarity=0.65,
+        metadata_filters=None,
     )
 
 
@@ -160,7 +161,8 @@ async def test_retrieve_calls_keyword_repository(
 
     service.keyword_repository.search.assert_awaited_once_with(
         query="Dubai mainland business setup",
-        top_k=10,
+        top_k=20,
+        metadata_filters=None,
     )
 
 
@@ -490,3 +492,101 @@ async def test_keyword_mode_uses_keyword_score_as_retrieval_score(
     assert chunk.similarity_score is None
     assert chunk.keyword_score == 0.75
     assert chunk.retrieval_score == 0.75
+
+def test_service_rejects_invalid_semantic_candidate_depth(
+    session,
+    embedding_provider,
+):
+
+    with pytest.raises(
+        ValueError,
+        match="semantic_candidate_k must be between 1 and 50",
+    ):
+        RetrievalService(
+            session=session,
+            embedding_provider=embedding_provider,
+            semantic_candidate_k=0,
+        )
+
+
+def test_service_rejects_invalid_keyword_candidate_depth(
+    session,
+    embedding_provider,
+):
+
+    with pytest.raises(
+        ValueError,
+        match="keyword_candidate_k must be between 1 and 50",
+    ):
+        RetrievalService(
+            session=session,
+            embedding_provider=embedding_provider,
+            keyword_candidate_k=51,
+        )
+
+
+@pytest.mark.asyncio
+async def test_custom_candidate_depth_is_respected(
+    session,
+    embedding_provider,
+):
+
+    service = RetrievalService(
+        session=session,
+        embedding_provider=embedding_provider,
+        semantic_candidate_k=25,
+        keyword_candidate_k=30,
+    )
+
+    service.vector_repository.search = AsyncMock(return_value=[])
+    service.keyword_repository.search = AsyncMock(return_value=[])
+
+    request = RetrievalRequest(
+        query="Dubai business setup",
+        top_k=5,
+        retrieval_mode="hybrid",
+    )
+
+    response = await service.retrieve(request)
+
+    service.vector_repository.search.assert_awaited_once_with(
+        query_embedding=[0.1] * 384,
+        top_k=25,
+        min_similarity=0.0,
+        metadata_filters=None,
+    )
+
+    service.keyword_repository.search.assert_awaited_once_with(
+        query="Dubai business setup",
+        top_k=30,
+        metadata_filters=None,
+    )
+
+    assert response.total_results == 0
+
+@pytest.mark.asyncio
+async def test_retrieve_passes_metadata_filters(service):
+
+    from sales_assistant.modules.retrieval.schemas import (
+        MetadataFilters,
+    )
+
+    filters = MetadataFilters(
+        jurisdiction=["free_zone"],
+        license_type=["professional"],
+    )
+
+    request = RetrievalRequest(
+        query="Professional consultancy setup",
+        retrieval_mode="semantic",
+        metadata_filters=filters,
+    )
+
+    await service.retrieve(request)
+
+    service.vector_repository.search.assert_awaited_once_with(
+        query_embedding=[0.1] * 384,
+        top_k=20,
+        min_similarity=0.0,
+        metadata_filters=filters,
+    )

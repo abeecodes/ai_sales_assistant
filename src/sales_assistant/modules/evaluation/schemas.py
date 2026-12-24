@@ -1,8 +1,6 @@
-
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
-
 
 RetrievalMode = Literal["semantic", "keyword", "hybrid"]
 
@@ -26,11 +24,9 @@ class RetrievalMetrics(BaseModel):
     total_expected_keywords: int
     matched_keywords: int
     keyword_coverage: float
-
     expected_sources: int
     retrieved_sources: int
     source_coverage: float
-
     retrieved_chunks: int
     context_blocks: int
     recall_at_5: float
@@ -43,7 +39,6 @@ class EvaluationResult(BaseModel):
     case_id: str
     category: str
     question: str
-
     retrieval_mode: RetrievalMode = "hybrid"
 
     metrics: RetrievalMetrics
@@ -52,3 +47,6 @@ class EvaluationResult(BaseModel):
     matched_sources: list[str]
     missing_sources: list[str]
     passed: bool
+
+    # Detailed retrieval and context-building diagnostics.
+    diagnostics: dict[str, Any] = Field(default_factory=dict)

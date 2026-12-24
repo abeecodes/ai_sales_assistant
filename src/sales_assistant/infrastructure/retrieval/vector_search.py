@@ -12,7 +12,9 @@ from sales_assistant.infrastructure.database.models.source import (
     WebsitePage,
     WebsiteSource,
 )
-
+from sales_assistant.infrastructure.retrieval.metadata_filters import (
+    build_metadata_conditions,
+)
 
 class VectorSearchRepository:
     """
@@ -30,6 +32,7 @@ class VectorSearchRepository:
         query_embedding: list[float],
         top_k: int = 5,
         min_similarity: float = 0.0,
+        metadata_filters=None,
     ) -> list[dict]:
 
         if len(query_embedding) != 384:
@@ -94,6 +97,7 @@ class VectorSearchRepository:
                 Document.is_active.is_(True),
                 WebsiteSource.is_active.is_(True),
                 similarity >= min_similarity,
+                *build_metadata_conditions(metadata_filters),
             )
             .order_by(distance.asc())
             .limit(top_k)

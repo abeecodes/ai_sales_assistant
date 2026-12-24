@@ -12,21 +12,39 @@ from sales_assistant.modules.retrieval.schemas import (
 
 class ContextBuilder:
     """
-    Builds context using relevance-aware, source-diverse selection.
+    Builds context using query relevance, source diversity and a
+    strict rendered-character budget.
 
     Processing:
     1. Validate query.
     2. Remove duplicate chunk IDs and empty content.
-    3. Rank chunks by retrieval score.
-    4. Select one chunk per document where possible.
-    5. Select additional chunks by retrieval score.
-    6. Group adjacent chunks.
-    7. Build final context.
-    8. Generate selection diagnostics.
+    3. Calculate query relevance for each chunk.
+    4. Select query-relevant chunks first.
+    5. Give other documents an opportunity to contribute.
+    6. Fill remaining budget by relevance and retrieval score.
+    7. Group adjacent chunks.
+    8. Build final context and diagnostics.
 
-    The character budget includes source titles, URLs,
-    labels, separators and chunk content.
+    The character budget includes source titles, URLs, labels,
+    separators and chunk content.
     """
+
+    # Common words that generally provide little retrieval value.
+    STOPWORDS = {
+        "a", "an", "and", "are", "as", "at", "be", "been",
+        "being", "by", "can", "could", "do", "does", "during",
+        "for", "from", "how", "i", "in", "into", "is", "it",
+        "its", "may", "might", "of", "on", "or", "should",
+        "the", "their", "them", "there", "these", "this",
+        "those", "to", "was", "were", "what", "when", "where",
+        "which", "who", "why", "will", "with", "would",
+    }
+
+    # Broad domain terms that are common across many InZone pages.
+    GENERIC_TERMS = {
+        "business", "businesses", "company", "companies",
+        "dubai", "uae", "setup", "formation",
+    }
 
     def __init__(
         self,
@@ -56,6 +74,40 @@ class ContextBuilder:
             " ",
             content,
         ).strip().casefold()
+
+    @staticmethod
+    def _tokenize(content: str) -> set[str]:
+        """
+        Extract searchable terms while preserving hyphenated words
+        as individual tokens too.
+
+        Example:
+        'pre-approvals' -> {'pre-approvals', 'pre', 'approvals'}
+        """
+
+        normalized = content.casefold()
+
+        tokens = set(
+            re.findall(r"[a-z0-9]+(?:-[a-z0-9]+)*", normalized)
+        )
+
+        for token in list(tokens):
+            if "-" in token:
+                tokens.update(token.split("-"))
+
+        return tokens
+
+    @classmethod
+    def _get_query_terms(cls, query: str) -> set[str]:
+        terms = cls._tokenize(query)
+
+        return {
+            term
+            for term in terms
+            if term not in cls.STOPWORDS
+            and term not in cls.GENERIC_TERMS
+            and len(term) > 1
+        }
 
     @staticmethod
     def _get_source_prefix(
@@ -94,21 +146,80 @@ class ContextBuilder:
 
         return 0.0
 
-    def _get_chunk_cost(
-        self,
-        chunk: RetrievedChunk,
-        needs_separator: bool,
-    ) -> int:
+    @classmethod
+    def _calculate_query_relevance(
+        cls,
+        query: str,
+        content: str,
+    ) -> dict[str, Any]:
+        """
+        Calculate lightweight lexical relevance.
 
-        separator_cost = 2 if needs_separator else 0
+        This is a context-selection signal, not a replacement
+        for semantic retrieval or Reciprocal Rank Fusion.
+        """
 
-        return (
-            separator_cost
-            + len(self._get_source_prefix(chunk))
-            + len(chunk.content.strip())
+        query_terms = cls._get_query_terms(query)
+        content_terms = cls._tokenize(content)
+
+        if not query_terms:
+            return {
+                "score": 0.0,
+                "matched_terms": [],
+                "unmatched_terms": [],
+            }
+
+        matched_terms = sorted(
+            query_terms.intersection(content_terms)
         )
 
-    
+        unmatched_terms = sorted(
+            query_terms.difference(content_terms)
+        )
+
+        score = len(matched_terms) / len(query_terms)
+
+        # Reward exact matching of informative multi-word phrases.
+        normalized_query = cls._normalize(query)
+        normalized_content = cls._normalize(content)
+
+        query_words = [
+            word
+            for word in re.findall(r"[a-z0-9]+", normalized_query)
+            if word not in cls.STOPWORDS
+            and word not in cls.GENERIC_TERMS
+            and len(word) > 1
+        ]
+
+        matched_phrases = []
+
+        for index in range(len(query_words) - 1):
+            phrase = (
+                query_words[index]
+                + " "
+                + query_words[index + 1]
+            )
+
+            if phrase in normalized_content:
+                matched_phrases.append(phrase)
+
+        if query_words:
+            phrase_bonus = min(
+                0.15,
+                0.05 * len(matched_phrases),
+            )
+        else:
+            phrase_bonus = 0.0
+
+        score = min(1.0, score + phrase_bonus)
+
+        return {
+            "score": round(score, 4),
+            "matched_terms": matched_terms,
+            "unmatched_terms": unmatched_terms,
+            "matched_phrases": matched_phrases,
+        }
+
     def _remove_duplicates(
         self,
         chunks: list[RetrievedChunk],
@@ -119,7 +230,9 @@ class ContextBuilder:
         seen_content = set()
 
         for chunk in chunks:
-            normalized_content = self._normalize(chunk.content)
+            normalized_content = self._normalize(
+                chunk.content
+            )
 
             if not normalized_content:
                 continue
@@ -136,76 +249,6 @@ class ContextBuilder:
 
         return unique_chunks
 
-
-    
-    def _select_chunks(
-        self,
-        chunks: list[RetrievedChunk],
-    ) -> tuple[list[RetrievedChunk], list[dict[str, Any]]]:
-
-        # Rank all chunks by retrieval relevance.
-        ranked_chunks = sorted(
-            chunks,
-            key=self._get_score,
-            reverse=True,
-        )
-
-        selected_chunks = []
-        selection_diagnostics = []
-
-        used_chars = 0
-
-        for chunk in ranked_chunks:
-
-            needs_separator = bool(selected_chunks)
-
-            required_chars = self._get_chunk_cost(
-                chunk,
-                needs_separator,
-            )
-
-            remaining_chars = (
-                self.max_context_chars - used_chars
-            )
-
-            if required_chars > remaining_chars:
-
-                selection_diagnostics.append({
-                    "chunk_id": str(chunk.chunk_id),
-                    "document_title": chunk.document_title,
-                    "source_url": chunk.source_url,
-                    "chunk_index": chunk.chunk_index,
-                    "retrieval_score": self._get_score(chunk),
-                    "characters_required": required_chars,
-                    "remaining_budget": remaining_chars,
-                    "selected": False,
-                    "reason": "character_budget_exceeded",
-                    "stage": "relevance_ranked",
-                })
-
-                continue
-
-            selected_chunks.append(chunk)
-            used_chars += required_chars
-
-            selection_diagnostics.append({
-                "chunk_id": str(chunk.chunk_id),
-                "document_title": chunk.document_title,
-                "source_url": chunk.source_url,
-                "chunk_index": chunk.chunk_index,
-                "retrieval_score": self._get_score(chunk),
-                "characters_required": required_chars,
-                "remaining_budget": (
-                    self.max_context_chars - used_chars
-                ),
-                "selected": True,
-                "reason": "selected",
-                "stage": "relevance_ranked",
-            })
-
-        return selected_chunks, selection_diagnostics
-
-
     def _group_adjacent_chunks(
         self,
         chunks: list[RetrievedChunk],
@@ -214,9 +257,7 @@ class ContextBuilder:
         grouped = defaultdict(list)
 
         for chunk in chunks:
-
             key = self._get_document_key(chunk)
-
             grouped[key].append(chunk)
 
         candidate_blocks = []
@@ -246,7 +287,6 @@ class ContextBuilder:
                 current_group.append(chunk)
 
             if current_group:
-
                 candidate_blocks.append(
                     self._create_block(current_group)
                 )
@@ -261,6 +301,172 @@ class ContextBuilder:
         )
 
         return candidate_blocks
+
+    def _render_blocks(
+        self,
+        blocks: list[ContextBlock],
+    ) -> str:
+        """Render blocks exactly as they appear in final context."""
+
+        context_parts = []
+
+        for block in blocks:
+            prefix = (
+                f"Source: {block.document_title or 'Untitled'}\n"
+                f"URL: {block.source_url}\n"
+                f"Content:\n"
+            )
+
+            separator = "\n\n" if context_parts else ""
+
+            context_parts.append(
+                separator + prefix + block.content
+            )
+
+        return "".join(context_parts)
+
+    def _select_chunks(
+        self,
+        query: str,
+        chunks: list[RetrievedChunk],
+    ) -> tuple[list[RetrievedChunk], list[dict[str, Any]]]:
+
+        relevance_by_id = {}
+
+        for chunk in chunks:
+            relevance_by_id[chunk.chunk_id] = (
+                self._calculate_query_relevance(
+                    query=query,
+                    content=chunk.content,
+                )
+            )
+
+        # Query relevance is the primary selection signal.
+        # Retrieval score breaks ties.
+        ranked_chunks = sorted(
+            chunks,
+            key=lambda chunk: (
+                relevance_by_id[chunk.chunk_id]["score"],
+                self._get_score(chunk),
+            ),
+            reverse=True,
+        )
+
+        selected_chunks: list[RetrievedChunk] = []
+        selected_ids = set()
+
+        selected_per_document = defaultdict(int)
+        selection_diagnostics = []
+
+        def try_select(
+            chunk: RetrievedChunk,
+            stage: str,
+        ) -> bool:
+
+            proposed_chunks = selected_chunks + [chunk]
+
+            proposed_blocks = self._group_adjacent_chunks(
+                proposed_chunks
+            )
+
+            proposed_context = self._render_blocks(
+                proposed_blocks
+            )
+
+            required_chars = len(proposed_context)
+            fits = required_chars <= self.max_context_chars
+
+            relevance = relevance_by_id[chunk.chunk_id]
+
+            diagnostic = {
+                "chunk_id": str(chunk.chunk_id),
+                "document_title": chunk.document_title,
+                "source_url": chunk.source_url,
+                "chunk_index": chunk.chunk_index,
+                "retrieval_score": self._get_score(chunk),
+                "query_relevance_score": relevance["score"],
+                "matched_query_terms": relevance["matched_terms"],
+                "unmatched_query_terms": relevance["unmatched_terms"],
+                "matched_query_phrases": relevance.get(
+                    "matched_phrases", []
+                ),
+                "characters_required": required_chars,
+                "remaining_budget": (
+                    self.max_context_chars - required_chars
+                ),
+                "selected": fits,
+                "reason": (
+                    "selected"
+                    if fits
+                    else "character_budget_exceeded"
+                ),
+                "stage": stage,
+            }
+
+            selection_diagnostics.append(diagnostic)
+
+            if not fits:
+                return False
+
+            selected_chunks.append(chunk)
+            selected_ids.add(chunk.chunk_id)
+
+            document_key = self._get_document_key(chunk)
+            selected_per_document[document_key] += 1
+
+            return True
+
+        # Stage 1:
+        # Select chunks with actual query-term overlap first.
+        query_relevant_chunks = [
+            chunk
+            for chunk in ranked_chunks
+            if relevance_by_id[chunk.chunk_id]["score"] > 0
+        ]
+
+        for chunk in query_relevant_chunks:
+            try_select(
+                chunk=chunk,
+                stage="query_relevance",
+            )
+
+        # Stage 2:
+        # Give other documents an opportunity to contribute.
+        # This stage only considers chunks without query-term overlap.
+        for chunk in ranked_chunks:
+
+            if chunk.chunk_id in selected_ids:
+                continue
+
+            if relevance_by_id[chunk.chunk_id]["score"] > 0:
+                continue
+
+            document_key = self._get_document_key(chunk)
+
+            if (
+                selected_per_document[document_key]
+                >= self.initial_chunks_per_document
+            ):
+                continue
+
+            try_select(
+                chunk=chunk,
+                stage="source_diversity",
+            )
+
+        # Stage 3:
+        # Fill any remaining budget by relevance and retrieval score.
+        for chunk in ranked_chunks:
+
+            if chunk.chunk_id in selected_ids:
+                continue
+
+            try_select(
+                chunk=chunk,
+                stage="relevance_ranked",
+            )
+
+        return selected_chunks, selection_diagnostics
 
     @staticmethod
     def _create_block(
@@ -327,13 +533,11 @@ class ContextBuilder:
         characters_by_document = defaultdict(int)
 
         for chunk in retrieved_chunks:
-
             retrieved_by_document[
                 self._get_document_key(chunk)
             ].append(chunk)
 
         for chunk in selected_chunks:
-
             selected_by_document[
                 self._get_document_key(chunk)
             ].append(chunk)
@@ -360,7 +564,6 @@ class ContextBuilder:
         for key, retrieved in retrieved_by_document.items():
 
             selected = selected_by_document.get(key, [])
-
             first = retrieved[0]
 
             contributions.append({
@@ -399,36 +602,21 @@ class ContextBuilder:
         unique_chunks = self._remove_duplicates(chunks)
 
         selected_chunks, selection_diagnostics = (
-            self._select_chunks(unique_chunks)
+            self._select_chunks(
+                query=query.strip(),
+                chunks=unique_chunks,
+            )
         )
 
-        candidate_blocks = self._group_adjacent_chunks(
+        final_blocks = self._group_adjacent_chunks(
             selected_chunks
         )
 
-        final_blocks = []
-        context_parts = []
-
-        for block in candidate_blocks:
-
-            prefix = (
-                f"Source: {block.document_title or 'Untitled'}\n"
-                f"URL: {block.source_url}\n"
-                f"Content:\n"
-            )
-
-            separator = "\n\n" if context_parts else ""
-
-            final_blocks.append(block)
-
-            context_parts.append(
-                separator + prefix + block.content
-            )
-
-        context_text = "".join(context_parts)
+        context_text = self._render_blocks(
+            final_blocks
+        )
 
         if len(context_text) > self.max_context_chars:
-
             raise RuntimeError(
                 "ContextBuilder exceeded its character budget."
             )

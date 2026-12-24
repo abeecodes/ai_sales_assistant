@@ -22,6 +22,7 @@ class VersioningResult:
     version_id: UUID
     version_number: int
     content_changed: bool
+    metadata_changed: bool = False
 
 
 async def save_document_version(
@@ -36,15 +37,6 @@ async def save_document_version(
     extraction_metadata: dict[str, Any] | None = None,
     http_status: int = 200,
 ) -> VersioningResult:
-    """
-    Save extracted website content as a document version.
-
-    The caller must pass successfully fetched, normalized content.
-    This function owns its transaction.
-
-    Returns the current document version. Unchanged content does
-    not create another version.
-    """
 
     if not 200 <= http_status < 300:
         raise ValueError(
@@ -52,7 +44,9 @@ async def save_document_version(
         )
 
     if len(content_hash) != 64:
-        raise ValueError("content_hash must be a SHA-256 hexadecimal hash")
+        raise ValueError(
+            "content_hash must be a SHA-256 hexadecimal hash"
+        )
 
     if not cleaned_content.strip():
         raise ValueError("cleaned_content cannot be empty")
@@ -60,18 +54,20 @@ async def save_document_version(
     metadata = extraction_metadata or {}
 
     async with session.begin():
-        # Lock the page to serialize ingestion attempts for this page.
+
+        # Lock page to serialize ingestion attempts.
         page_result = await session.execute(
             select(WebsitePage)
             .where(WebsitePage.id == page_id)
             .with_for_update()
         )
+
         page = page_result.scalar_one_or_none()
 
         if page is None:
             raise ValueError(f"WebsitePage not found: {page_id}")
 
-        # Find the document belonging to this page and document type.
+        # Find the document belonging to this page.
         document_result = await session.execute(
             select(Document)
             .where(
@@ -80,9 +76,9 @@ async def save_document_version(
             )
             .with_for_update()
         )
+
         document = document_result.scalar_one_or_none()
 
-        # Create the document on its first successful ingestion.
         if document is None:
             document = Document(
                 page_id=page.id,
@@ -90,27 +86,41 @@ async def save_document_version(
                 title=title,
                 is_active=True,
             )
+
             session.add(document)
             await session.flush()
 
         else:
             document.title = title
 
-        # Read the latest version, rather than relying only on the
-        # current_version relationship, which may not be loaded.
+        # Retrieve latest version.
         latest_result = await session.execute(
             select(DocumentVersion)
             .where(DocumentVersion.document_id == document.id)
             .order_by(DocumentVersion.version_number.desc())
             .limit(1)
         )
+
         latest_version = latest_result.scalar_one_or_none()
 
-        # No content change: keep the existing version.
+        # --------------------------------------------------
+        # Content unchanged: update metadata if necessary.
+        # --------------------------------------------------
+
         if (
             latest_version is not None
             and latest_version.content_hash == content_hash
         ):
+
+            existing_metadata = (
+                latest_version.extraction_metadata or {}
+            )
+
+            metadata_changed = existing_metadata != metadata
+
+            if metadata_changed:
+                latest_version.extraction_metadata = metadata
+
             page.content_hash = content_hash
             page.http_status = http_status
             page.crawl_status = "completed"
@@ -122,9 +132,13 @@ async def save_document_version(
                 version_id=latest_version.id,
                 version_number=latest_version.version_number,
                 content_changed=False,
+                metadata_changed=metadata_changed,
             )
 
-        # First version is 1. Each content change increments it.
+        # --------------------------------------------------
+        # Content changed: create a new document version.
+        # --------------------------------------------------
+
         next_version_number = (
             latest_version.version_number + 1
             if latest_version is not None
@@ -143,7 +157,6 @@ async def save_document_version(
         session.add(new_version)
         await session.flush()
 
-        # Update pointers only after the new version has been inserted.
         document.current_version_id = new_version.id
 
         page.content_hash = content_hash
@@ -157,4 +170,5 @@ async def save_document_version(
             version_id=new_version.id,
             version_number=new_version.version_number,
             content_changed=True,
+            metadata_changed=False,
         )

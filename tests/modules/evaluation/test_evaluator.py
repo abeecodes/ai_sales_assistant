@@ -2,7 +2,7 @@
 from unittest.mock import AsyncMock
 
 import pytest
-
+from types import SimpleNamespace
 from sales_assistant.modules.evaluation.evaluator import RAGEvaluator
 from sales_assistant.modules.evaluation.metrics import (
     calculate_retrieval_metrics,
@@ -64,8 +64,9 @@ async def test_evaluator_passes_when_thresholds_are_met():
         blocks=[],
     )
 
-    pipeline = AsyncMock()
-    pipeline.run.return_value = context
+    pipeline = SimpleNamespace(
+        run=AsyncMock(return_value=context)
+    )
 
     evaluator = RAGEvaluator(
         retrieval_pipeline=pipeline,

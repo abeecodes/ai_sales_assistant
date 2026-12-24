@@ -1,5 +1,5 @@
-
-from pydantic import BaseModel, Field
+from typing import Literal
+from pydantic import BaseModel, Field, field_validator
 
 from sales_assistant.modules.retrieval.schemas import (
     RetrievalRequest,
@@ -17,15 +17,30 @@ class GenerationRequest(BaseModel):
         le=1.0,
     )
 
+    retrieval_mode: Literal[
+        "semantic",
+        "keyword",
+        "hybrid",
+    ] = "hybrid"
+
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
 
     max_tokens: int = Field(default=1024, ge=1)
+    @field_validator("query")
+    @classmethod
+    def validate_query(cls, value: str) -> str:
+        value = value.strip()
 
+        if not value:
+            raise ValueError("Query cannot be empty or whitespace only.")
+
+        return value
     def to_retrieval_request(self) -> RetrievalRequest:
         return RetrievalRequest(
             query=self.query,
             top_k=self.top_k,
             min_similarity=self.min_similarity,
+            retrieval_mode=self.retrieval_mode,
         )
 
 

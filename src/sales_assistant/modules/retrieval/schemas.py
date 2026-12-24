@@ -4,6 +4,60 @@ from typing import Literal
 from pydantic import BaseModel, Field, ConfigDict
 
 
+class MetadataFilters(BaseModel):
+    """
+    Optional business metadata filters.
+
+    Values within a field use OR logic.
+    Different fields use AND logic.
+    """
+
+    jurisdiction: list[
+        Literal["mainland", "free_zone", "offshore"]
+    ] = Field(default_factory=list)
+
+    business_activity: list[str] = Field(
+        default_factory=list,
+        max_length=20,
+    )
+
+    license_type: list[
+        Literal[
+            "commercial",
+            "professional",
+            "industrial",
+            "tourism",
+            "freelance",
+        ]
+    ] = Field(default_factory=list)
+
+    topic: list[
+        Literal[
+            "business_setup",
+            "licensing",
+            "jurisdiction_comparison",
+            "cost_and_fees",
+            "document_requirements",
+            "visa_and_immigration",
+            "business_activity",
+            "setup_process",
+            "government_approvals",
+            "taxation",
+            "banking",
+        ]
+    ] = Field(default_factory=list)
+
+    content_type: list[
+        Literal[
+            "service",
+            "guide",
+            "faq",
+            "regulation",
+            "blog",
+            "other",
+        ]
+    ] = Field(default_factory=list)
+
 class RetrievalRequest(BaseModel):
     query: str = Field(
         ...,
@@ -28,6 +82,10 @@ class RetrievalRequest(BaseModel):
     retrieval_mode: Literal["semantic", "keyword", "hybrid"] = Field(
         default="hybrid",
         description="Retrieval strategy to use",
+    )
+    metadata_filters: MetadataFilters | None = Field(
+        default=None,
+        description="Optional business metadata filters",
     )
 
 

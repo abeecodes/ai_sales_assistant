@@ -94,21 +94,28 @@ class RetrievalPipeline:
         request: RetrievalRequest,
     ) -> tuple[AssembledContext, dict[str, Any]]:
 
-        retrieval_response = await self.retrieval_service.retrieve(
-            request
+        # Retrieve candidates and intermediate ranking diagnostics.
+        retrieval_response, retrieval_diagnostics = (
+            await self.retrieval_service.retrieve_with_diagnostics(
+                request
+            )
         )
 
-        # Preserve the existing context-building behaviour.
-        context, diagnostics = (
+        # Build context and collect selection diagnostics.
+        context, context_diagnostics = (
             self.context_builder.build_with_diagnostics(
                 query=retrieval_response.query,
                 chunks=retrieval_response.results,
             )
         )
 
-        # Record every chunk returned by retrieval, before
-        # ContextBuilder applies its selection logic.
-        retrieved_candidates = [
+        # Preserve compatibility with the evaluator's existing
+        # candidate-details reporting.
+        retrieval_diagnostics["returned_chunks"] = (
+            retrieval_response.total_results
+        )
+
+        retrieval_diagnostics["candidate_details"] = [
             self._serialize_retrieved_chunk(
                 chunk=chunk,
                 rank=index,
@@ -119,11 +126,11 @@ class RetrievalPipeline:
             )
         ]
 
-        diagnostics["retrieval"] = {
-            "retrieval_mode": request.retrieval_mode,
-            "requested_top_k": request.top_k,
-            "returned_chunks": retrieval_response.total_results,
-            "candidate_details": retrieved_candidates,
+        # Keep context diagnostics at the top level because
+        # RAGEvaluator expects original_chunks, selected_chunks, etc.
+        diagnostics = {
+            **context_diagnostics,
+            "retrieval": retrieval_diagnostics,
         }
 
         return context, diagnostics

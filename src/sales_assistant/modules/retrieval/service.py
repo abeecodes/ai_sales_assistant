@@ -29,7 +29,20 @@ class RetrievalService:
         session: AsyncSession,
         embedding_provider: HuggingFaceEmbeddingProvider | None = None,
         rrf: ReciprocalRankFusion | None = None,
+        semantic_candidate_k: int = 20,
+        keyword_candidate_k: int = 20,
     ) -> None:
+
+        if not 1 <= semantic_candidate_k <= 50:
+            raise ValueError(
+                "semantic_candidate_k must be between 1 and 50."
+            )
+
+        if not 1 <= keyword_candidate_k <= 50:
+            raise ValueError(
+                "keyword_candidate_k must be between 1 and 50."
+            )
+
         self.session = session
 
         self.embedding_provider = (
@@ -40,6 +53,9 @@ class RetrievalService:
         self.keyword_repository = KeywordSearchRepository(session)
 
         self.rrf = rrf or ReciprocalRankFusion(k=60)
+
+        self.semantic_candidate_k = semantic_candidate_k
+        self.keyword_candidate_k = keyword_candidate_k
 
     async def _retrieve_candidates(
         self,
@@ -69,14 +85,16 @@ class RetrievalService:
 
             semantic_results = await self.vector_repository.search(
                 query_embedding=query_embedding,
-                top_k=request.top_k,
+                top_k=self.semantic_candidate_k,
                 min_similarity=request.min_similarity,
+                metadata_filters=request.metadata_filters,
             )
 
         if request.retrieval_mode in ("keyword", "hybrid"):
             keyword_results = await self.keyword_repository.search(
                 query=query,
-                top_k=request.top_k,
+                top_k=self.keyword_candidate_k,
+                metadata_filters=request.metadata_filters,
             )
 
         if request.retrieval_mode == "semantic":
@@ -259,6 +277,11 @@ class RetrievalService:
                 candidate.get("chunk_id")
                 for candidate in final_results
             ],
+            "metadata_filters": (
+                request.metadata_filters.model_dump()
+                if request.metadata_filters is not None
+                else None
+            ),
         }
 
         return response, diagnostics

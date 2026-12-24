@@ -22,6 +22,10 @@ from sales_assistant.modules.ingestion.hashing import (
     generate_content_hash,
 )
 
+from sales_assistant.modules.ingestion.metadata_extractor import (
+    BusinessMetadataExtractor,
+)
+
 from sales_assistant.modules.ingestion.versioning import (
     VersioningResult,
     save_document_version,
@@ -39,6 +43,39 @@ class IngestionResult:
     link_count: int
 
 
+def extract_heading_texts(headings: list[Any]) -> list[str]:
+    """
+    Convert parser heading objects into plain text.
+
+    Supports both string headings and dictionary-based headings.
+    """
+
+    result = []
+
+    for heading in headings:
+
+        if isinstance(heading, str):
+            value = heading
+
+        elif isinstance(heading, dict):
+            value = (
+                heading.get("text")
+                or heading.get("content")
+                or heading.get("title")
+                or ""
+            )
+
+        else:
+            value = ""
+
+        value = normalize_text(str(value))
+
+        if value:
+            result.append(value)
+
+    return result
+
+
 async def ingest_html_page(
     session: AsyncSession,
     *,
@@ -47,6 +84,7 @@ async def ingest_html_page(
     html: str,
     http_status: int,
 ) -> IngestionResult:
+
     """
     Process an already-fetched HTML page.
 
@@ -55,8 +93,9 @@ async def ingest_html_page(
         2. Parse HTML.
         3. Normalize extracted blocks.
         4. Build readable content.
-        5. Generate deterministic content hash.
-        6. Save document version.
+        5. Generate content hash.
+        6. Extract business metadata.
+        7. Save document version and metadata.
 
     The versioning function owns the database transaction.
     The supplied session must not have an active transaction.
@@ -126,12 +165,27 @@ async def ingest_html_page(
     )
 
     # --------------------------------------------------
-    # 6. Build extraction metadata
+    # 6. Extract page structure
     # --------------------------------------------------
 
     headings = parsed.get("headings", [])
     tables = parsed.get("tables", [])
     links = parsed.get("links", [])
+
+    heading_texts = extract_heading_texts(headings)
+
+    # --------------------------------------------------
+    # 7. Extract business metadata
+    # --------------------------------------------------
+
+    metadata_extractor = BusinessMetadataExtractor()
+
+    page_metadata = metadata_extractor.extract(
+        source_url=page_url,
+        title=title,
+        headings=heading_texts,
+        content=cleaned_content,
+    )
 
     extraction_metadata: dict[str, Any] = {
         "source_url": page_url,
@@ -142,10 +196,20 @@ async def ingest_html_page(
         "table_count": len(tables),
         "link_count": len(links),
         "content_hash_algorithm": "sha256",
+
+        # Structured business metadata.
+        "business_metadata": (
+            page_metadata.business_metadata.model_dump()
+        ),
+
+        # Classifier provenance.
+        "metadata_provenance": (
+            page_metadata.provenance.model_dump()
+        ),
     }
 
     # --------------------------------------------------
-    # 7. Save document version
+    # 8. Save document version
     # --------------------------------------------------
 
     versioning_result = await save_document_version(
@@ -161,7 +225,7 @@ async def ingest_html_page(
     )
 
     # --------------------------------------------------
-    # 8. Return structured result
+    # 9. Return result
     # --------------------------------------------------
 
     return IngestionResult(
