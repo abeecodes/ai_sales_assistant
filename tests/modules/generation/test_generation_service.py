@@ -4,21 +4,18 @@ from uuid import uuid4
 
 import pytest
 
+from sales_assistant.infrastructure.llm.schemas import (
+    LLMResponse,
+)
 from sales_assistant.modules.generation.schemas import (
     GenerationRequest,
 )
-
 from sales_assistant.modules.generation.service import (
     GenerationService,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
     AssembledContext,
     ContextBlock,
-)
-
-from sales_assistant.infrastructure.llm.schemas import (
-    LLMResponse,
 )
 
 

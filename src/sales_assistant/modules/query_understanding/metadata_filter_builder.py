@@ -4,7 +4,6 @@ from sales_assistant.modules.query_understanding.schemas import (
 )
 from sales_assistant.modules.retrieval.schemas import MetadataFilters
 
-
 # Only values supported by the MetadataFilters schema.
 VALID_JURISDICTIONS = {
     "mainland",

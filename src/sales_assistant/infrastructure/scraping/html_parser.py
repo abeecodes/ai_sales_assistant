@@ -3,7 +3,6 @@ from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
 
-
 HEADING_TAGS = {f"h{i}" for i in range(1, 7)}
 
 REMOVE_SELECTORS = [

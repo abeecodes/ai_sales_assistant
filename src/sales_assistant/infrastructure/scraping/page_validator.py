@@ -1,12 +1,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
-
 
 MIN_MEANINGFUL_CHARACTERS = 200
 MIN_FORM_CONTROLS = 4

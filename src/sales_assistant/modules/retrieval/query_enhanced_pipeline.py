@@ -1,7 +1,8 @@
 
 import logging
-from typing import Any
 import time
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sales_assistant.infrastructure.embeddings.huggingface import (
@@ -10,27 +11,23 @@ from sales_assistant.infrastructure.embeddings.huggingface import (
 from sales_assistant.infrastructure.retrieval.rrf import (
     ReciprocalRankFusion,
 )
-
 from sales_assistant.modules.query_understanding import (
     QueryUnderstandingRequest,
     QueryUnderstandingService,
 )
-
+from sales_assistant.modules.query_understanding.metadata_filter_builder import (
+    build_metadata_filters,
+)
 from sales_assistant.modules.retrieval.context_builder import (
     ContextBuilder,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
-    RetrievalRequest,
     AssembledContext,
+    RetrievalRequest,
     RetrievedChunk,
 )
-
 from sales_assistant.modules.retrieval.service import (
     RetrievalService,
-)
-from sales_assistant.modules.query_understanding.metadata_filter_builder import (
-    build_metadata_filters,
 )
 
 logger = logging.getLogger(__name__)
@@ -154,7 +151,11 @@ class QueryEnhancedRetrievalPipeline:
             logger.info(
                 "Query understanding completed. Intent=%s, filters=%s",
                 getattr(understanding, "intent", "unknown"),
-                metadata_filters.model_dump(),
+                (
+                    metadata_filters.model_dump()
+                    if metadata_filters is not None
+                    else None
+                ),
             )
 
             return queries, metadata_filters

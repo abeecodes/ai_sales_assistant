@@ -2,11 +2,11 @@
 import pytest
 
 from sales_assistant.infrastructure.llm.base import BaseLLMProvider
-from sales_assistant.infrastructure.llm.factory import (
-    LLMProviderFactory,
-)
 from sales_assistant.infrastructure.llm.exceptions import (
     UnsupportedLLMProviderError,
+)
+from sales_assistant.infrastructure.llm.factory import (
+    LLMProviderFactory,
 )
 
 

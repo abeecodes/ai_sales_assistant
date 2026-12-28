@@ -1,28 +1,22 @@
 
 import asyncio
 import threading
-from dataclasses import dataclass
-from uuid import UUID
 
 import pytest
-from sqlalchemy import event, func, select
-from sqlalchemy.ext.asyncio import AsyncSession
-
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from sales_assistant.modules.ingestion.chunking_service import (
-    DocumentChunkingService,
-)
-from sales_assistant.modules.ingestion.chunker import TextChunk
-from sales_assistant.infrastructure.database.models.source import (
-    Document,
-    DocumentVersion,
-)
 from sales_assistant.infrastructure.database.models.knowledge import (
     DocumentChunk,
     DocumentChunkSet,
 )
-
+from sales_assistant.infrastructure.database.models.source import (
+    Document,
+)
+from sales_assistant.modules.ingestion.chunker import TextChunk
+from sales_assistant.modules.ingestion.chunking_service import (
+    DocumentChunkingService,
+)
 
 # ---------------------------------------------------------------------
 # Deterministic test doubles

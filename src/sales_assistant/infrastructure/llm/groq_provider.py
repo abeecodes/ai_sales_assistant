@@ -2,19 +2,16 @@
 from groq import AsyncGroq
 
 from sales_assistant.core.config import settings
-
 from sales_assistant.infrastructure.llm.base import (
     BaseLLMProvider,
 )
-
-from sales_assistant.infrastructure.llm.schemas import (
-    LLMRequest,
-    LLMResponse,
-)
-
 from sales_assistant.infrastructure.llm.exceptions import (
     LLMConfigurationError,
     LLMGenerationError,
+)
+from sales_assistant.infrastructure.llm.schemas import (
+    LLMRequest,
+    LLMResponse,
 )
 
 

@@ -3,9 +3,8 @@ from urllib.parse import parse_qsl, urlsplit
 
 from bs4 import BeautifulSoup
 
-from .url_normalizer import normalize_url
 from .domain_validator import DomainValidator
-
+from .url_normalizer import normalize_url
 
 EXCLUDED_PATH_PARTS = {
     "/cart/",

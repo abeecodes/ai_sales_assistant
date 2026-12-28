@@ -1,8 +1,7 @@
-
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -25,6 +24,10 @@ from sales_assistant.infrastructure.database.base import (
     UUIDPrimaryKeyMixin,
 )
 
+if TYPE_CHECKING:
+    from sales_assistant.infrastructure.database.models.customer import Customer
+    from sales_assistant.infrastructure.database.models.lead import Lead
+
 
 class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "conversations"
@@ -36,6 +39,18 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
         Index("ix_conversations_status", "status"),
         Index("ix_conversations_created_at", "created_at"),
+        Index("ix_conversations_customer_id", "customer_id"),
+        Index("ix_conversations_lead_id", "lead_id"),
+    )
+
+    customer_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("customers.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    lead_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("leads.id", ondelete="SET NULL"),
+        nullable=True,
     )
 
     channel: Mapped[str] = mapped_column(
@@ -72,6 +87,10 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         DateTime(timezone=True),
         nullable=True,
     )
+
+    customer: Mapped[Customer | None] = relationship()
+
+    lead: Mapped[Lead | None] = relationship()
 
     messages: Mapped[list[ConversationMessage]] = relationship(
         back_populates="conversation",
@@ -131,11 +150,9 @@ class ConversationMessage(UUIDPrimaryKeyMixin, Base):
         back_populates="messages",
     )
 
-    extracted_qualifications: Mapped[list[ConversationQualification]] = (
-        relationship(
-            back_populates="source_message",
-            foreign_keys="ConversationQualification.source_message_id",
-        )
+    extracted_qualifications: Mapped[list[ConversationQualification]] = relationship(
+        back_populates="source_message",
+        foreign_keys="ConversationQualification.source_message_id",
     )
 
 
@@ -164,8 +181,7 @@ class ConversationQualification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             name="valid_status",
         ),
         CheckConstraint(
-            "confidence_score IS NULL OR "
-            "(confidence_score >= 0 AND confidence_score <= 1)",
+            "confidence_score IS NULL OR (confidence_score >= 0 AND confidence_score <= 1)",
             name="confidence_between_zero_and_one",
         ),
         Index(
@@ -213,4 +229,87 @@ class ConversationQualification(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     source_message: Mapped[ConversationMessage | None] = relationship(
         back_populates="extracted_qualifications",
         foreign_keys=[source_message_id],
+    )
+
+
+class QualificationHistory(UUIDPrimaryKeyMixin, Base):
+    __tablename__ = "qualification_history"
+
+    __table_args__ = (
+        CheckConstraint(
+            "previous_status IS NULL OR previous_status IN "
+            "('missing', 'provided', 'unclear', 'confirmed')",
+            name="valid_previous_status",
+        ),
+        CheckConstraint(
+            "new_status IN ('missing', 'provided', 'unclear', 'confirmed')",
+            name="valid_new_status",
+        ),
+        CheckConstraint(
+            "confidence_score >= 0 AND confidence_score <= 1",
+            name="confidence_between_zero_and_one",
+        ),
+        Index(
+            "ix_qualification_history_conversation_created",
+            "conversation_id",
+            "created_at",
+        ),
+        Index(
+            "ix_qualification_history_qualification",
+            "qualification_id",
+        ),
+    )
+
+    qualification_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(
+            "conversation_qualifications.id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+    )
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    source_message_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("conversation_messages.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    previous_value: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+    )
+
+    new_value: Mapped[Any | None] = mapped_column(
+        JSONB,
+        nullable=True,
+    )
+
+    previous_status: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
+    new_status: Mapped[str] = mapped_column(
+        String(30),
+        nullable=False,
+    )
+
+    confidence_score: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    is_correction: Mapped[bool] = mapped_column(
+        default=False,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
     )

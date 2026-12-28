@@ -1,16 +1,12 @@
 
-from typing import Type
 
 from sales_assistant.core.config import settings
-
 from sales_assistant.infrastructure.llm.base import (
     BaseLLMProvider,
 )
-
 from sales_assistant.infrastructure.llm.exceptions import (
     UnsupportedLLMProviderError,
 )
-
 from sales_assistant.infrastructure.llm.groq_provider import (
     GroqProvider,
 )
@@ -18,7 +14,7 @@ from sales_assistant.infrastructure.llm.groq_provider import (
 
 class LLMProviderFactory:
 
-    _providers: dict[str, Type[BaseLLMProvider]] = {
+    _providers: dict[str, type[BaseLLMProvider]] = {
         "groq": GroqProvider,
     }
 
@@ -26,7 +22,7 @@ class LLMProviderFactory:
     def register_provider(
         cls,
         name: str,
-        provider_class: Type[BaseLLMProvider],
+        provider_class: type[BaseLLMProvider],
     ) -> None:
 
         normalized_name = name.strip().lower()

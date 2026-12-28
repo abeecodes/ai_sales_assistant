@@ -1,4 +1,3 @@
-
 import pytest
 
 from sales_assistant.infrastructure.database.repositories import (
@@ -6,7 +5,6 @@ from sales_assistant.infrastructure.database.repositories import (
     MessageRepository,
     QualificationRepository,
 )
-
 from sales_assistant.infrastructure.database.repositories.qualification_repository import (
     QUALIFICATION_TOPICS,
 )
@@ -19,14 +17,10 @@ async def test_initialize_default_qualifications(db_session):
 
     conversation = await conversation_repository.create()
 
-    qualifications = await qualification_repository.initialize_defaults(
-        conversation.id
-    )
+    qualifications = await qualification_repository.initialize_defaults(conversation.id)
 
     assert len(qualifications) == 6
-    assert {item.topic for item in qualifications} == set(
-        QUALIFICATION_TOPICS
-    )
+    assert {item.topic for item in qualifications} == set(QUALIFICATION_TOPICS)
     assert all(item.status == "missing" for item in qualifications)
 
 
@@ -40,9 +34,7 @@ async def test_initialize_defaults_is_idempotent(db_session):
     await qualification_repository.initialize_defaults(conversation.id)
     await qualification_repository.initialize_defaults(conversation.id)
 
-    qualifications = await qualification_repository.get_all(
-        conversation.id
-    )
+    qualifications = await qualification_repository.get_all(conversation.id)
 
     assert len(qualifications) == 6
 
@@ -96,9 +88,7 @@ async def test_upsert_updates_existing_topic(db_session):
     assert second.value == {"amount": 50000}
     assert second.status == "confirmed"
 
-    qualifications = await qualification_repository.get_all(
-        conversation.id
-    )
+    qualifications = await qualification_repository.get_all(conversation.id)
 
     assert len(qualifications) == 1
 
@@ -132,9 +122,7 @@ async def test_get_missing_qualifications(db_session):
 
     conversation = await conversation_repository.create()
 
-    await qualification_repository.initialize_defaults(
-        conversation.id
-    )
+    await qualification_repository.initialize_defaults(conversation.id)
 
     await qualification_repository.upsert(
         conversation.id,
@@ -150,9 +138,7 @@ async def test_get_missing_qualifications(db_session):
         status="confirmed",
     )
 
-    missing = await qualification_repository.get_missing(
-        conversation.id
-    )
+    missing = await qualification_repository.get_missing(conversation.id)
 
     assert len(missing) == 4
     assert "budget" not in missing
@@ -173,9 +159,7 @@ async def test_unclear_qualification_is_still_missing(db_session):
         status="unclear",
     )
 
-    missing = await qualification_repository.get_missing(
-        conversation.id
-    )
+    missing = await qualification_repository.get_missing(conversation.id)
 
     assert "budget" in missing
 
@@ -279,3 +263,89 @@ async def test_qualification_can_reference_source_message(db_session):
     )
 
     assert qualification.source_message_id == message.id
+
+
+@pytest.mark.asyncio
+async def test_confirmed_qualification_cannot_be_overwritten(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 30000",
+        status="confirmed",
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Cannot overwrite confirmed qualification",
+    ):
+        await qualification_repository.upsert(
+            conversation.id,
+            "budget",
+            "AED 50000",
+            status="provided",
+        )
+
+    existing = await qualification_repository.get_by_topic(
+        conversation.id,
+        "budget",
+    )
+
+    assert existing is not None
+    assert existing.value == "AED 30000"
+    assert existing.status == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_confirmed_qualification_allows_approved_correction(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 30000",
+        status="confirmed",
+    )
+
+    updated = await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+        allow_confirmed_correction=True,
+    )
+
+    assert updated.value == "AED 50000"
+    assert updated.status == "provided"
+
+
+@pytest.mark.asyncio
+async def test_provided_qualification_can_be_updated_normally(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 30000",
+        status="provided",
+    )
+
+    updated = await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+    )
+
+    assert updated.value == "AED 50000"
+    assert updated.status == "provided"

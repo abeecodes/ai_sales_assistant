@@ -5,11 +5,11 @@ from uuid import uuid4
 
 import pytest
 
+from sales_assistant.modules.ingestion.chunker import TextChunk
 from sales_assistant.modules.ingestion.chunking_service import (
     ChunkingResult,
     DocumentChunkingService,
 )
-from sales_assistant.modules.ingestion.chunker import TextChunk
 
 
 def create_service(session_factory=None):

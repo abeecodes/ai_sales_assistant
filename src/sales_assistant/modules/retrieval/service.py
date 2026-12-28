@@ -7,19 +7,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sales_assistant.infrastructure.embeddings.huggingface import (
     HuggingFaceEmbeddingProvider,
 )
-from sales_assistant.infrastructure.retrieval.vector_search import (
-    VectorSearchRepository,
-)
 from sales_assistant.infrastructure.retrieval.keyword_search import (
     KeywordSearchRepository,
 )
 from sales_assistant.infrastructure.retrieval.rrf import (
     ReciprocalRankFusion,
 )
+from sales_assistant.infrastructure.retrieval.vector_search import (
+    VectorSearchRepository,
+)
 from sales_assistant.modules.retrieval.schemas import (
     RetrievalRequest,
-    RetrievedChunk,
     RetrievalResponse,
+    RetrievedChunk,
 )
 
 

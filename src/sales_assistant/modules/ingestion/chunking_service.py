@@ -11,20 +11,19 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sales_assistant.core.config import settings
-from sales_assistant.infrastructure.database.models.source import (
-    Document,
-    DocumentVersion,
-)
 from sales_assistant.infrastructure.database.models.knowledge import (
     DocumentChunk,
     DocumentChunkSet,
+)
+from sales_assistant.infrastructure.database.models.source import (
+    Document,
+    DocumentVersion,
 )
 from sales_assistant.infrastructure.embeddings.huggingface import (
     HuggingFaceEmbeddingProvider,
 )
 from sales_assistant.modules.ingestion.chunker import DocumentChunker
 from sales_assistant.modules.ingestion.hashing import generate_content_hash
-
 
 SessionFactory = async_sessionmaker[AsyncSession]
 

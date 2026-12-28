@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -10,9 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from sales_assistant.infrastructure.database.models.source import (
-    WebsitePage,
     Document,
     DocumentVersion,
+    WebsitePage,
 )
 
 
@@ -124,7 +124,7 @@ async def save_document_version(
             page.content_hash = content_hash
             page.http_status = http_status
             page.crawl_status = "completed"
-            page.last_crawled_at = datetime.now(timezone.utc)
+            page.last_crawled_at = datetime.now(UTC)
             page.error_message = None
 
             return VersioningResult(
@@ -162,7 +162,7 @@ async def save_document_version(
         page.content_hash = content_hash
         page.http_status = http_status
         page.crawl_status = "completed"
-        page.last_crawled_at = datetime.now(timezone.utc)
+        page.last_crawled_at = datetime.now(UTC)
         page.error_message = None
 
         return VersioningResult(

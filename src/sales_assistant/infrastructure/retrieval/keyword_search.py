@@ -16,6 +16,7 @@ from sales_assistant.infrastructure.retrieval.metadata_filters import (
     build_metadata_conditions,
 )
 
+
 class KeywordSearchRepository:
     """
     Executes PostgreSQL full-text searches against document chunks.

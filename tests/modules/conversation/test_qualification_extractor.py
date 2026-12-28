@@ -1,3 +1,4 @@
+import json
 
 import pytest
 
@@ -52,9 +53,7 @@ async def test_extract_qualification():
 
     extractor = QualificationExtractor(provider=provider)
 
-    result = await extractor.extract(
-        latest_message="My budget is AED 50000 and I prefer mainland."
-    )
+    result = await extractor.extract(latest_message="My budget is AED 50000 and I prefer mainland.")
 
     assert len(result) == 2
 
@@ -67,15 +66,11 @@ async def test_extract_qualification():
 
 @pytest.mark.asyncio
 async def test_extract_no_qualifications():
-    provider = MockLLMProvider(
-        '{"qualifications": []}'
-    )
+    provider = MockLLMProvider('{"qualifications": []}')
 
     extractor = QualificationExtractor(provider=provider)
 
-    result = await extractor.extract(
-        latest_message="Tell me about setting up a business in Dubai."
-    )
+    result = await extractor.extract(latest_message="Tell me about setting up a business in Dubai.")
 
     assert result == []
 
@@ -99,9 +94,7 @@ async def test_extract_unclear_qualification():
 
     extractor = QualificationExtractor(provider=provider)
 
-    result = await extractor.extract(
-        latest_message="I haven't decided my budget yet."
-    )
+    result = await extractor.extract(latest_message="I haven't decided my budget yet.")
 
     assert len(result) == 1
     assert result[0].topic == "budget"
@@ -110,9 +103,7 @@ async def test_extract_unclear_qualification():
 
 @pytest.mark.asyncio
 async def test_extract_with_conversation_history():
-    provider = MockLLMProvider(
-        '{"qualifications": []}'
-    )
+    provider = MockLLMProvider('{"qualifications": []}')
 
     extractor = QualificationExtractor(provider=provider)
 
@@ -140,16 +131,12 @@ async def test_extract_with_conversation_history():
 
 @pytest.mark.asyncio
 async def test_extract_invalid_json():
-    provider = MockLLMProvider(
-        "This is not valid JSON."
-    )
+    provider = MockLLMProvider("This is not valid JSON.")
 
     extractor = QualificationExtractor(provider=provider)
 
     with pytest.raises(ValueError, match="invalid JSON"):
-        await extractor.extract(
-            latest_message="My budget is AED 50000."
-        )
+        await extractor.extract(latest_message="My budget is AED 50000.")
 
 
 @pytest.mark.asyncio
@@ -172,18 +159,139 @@ async def test_extract_invalid_topic():
     extractor = QualificationExtractor(provider=provider)
 
     with pytest.raises(ValueError, match="Invalid qualification"):
-        await extractor.extract(
-            latest_message="Some information."
-        )
+        await extractor.extract(latest_message="Some information.")
 
 
 @pytest.mark.asyncio
 async def test_extract_rejects_empty_message():
-    provider = MockLLMProvider(
-        '{"qualifications": []}'
-    )
+    provider = MockLLMProvider('{"qualifications": []}')
 
     extractor = QualificationExtractor(provider=provider)
 
     with pytest.raises(ValueError, match="cannot be empty"):
         await extractor.extract("   ")
+
+
+@pytest.mark.asyncio
+async def test_extract_rejects_empty_qualification_value():
+    provider = MockLLMProvider(
+        response=json.dumps(
+            {
+                "qualifications": [
+                    {
+                        "topic": "budget",
+                        "value": "",
+                        "status": "provided",
+                        "confidence_score": 0.95,
+                    }
+                ]
+            }
+        )
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        await extractor.extract("My budget is unknown.")
+
+
+@pytest.mark.asyncio
+async def test_extract_rejects_null_qualification_value():
+    provider = MockLLMProvider(
+        response=json.dumps(
+            {
+                "qualifications": [
+                    {
+                        "topic": "budget",
+                        "value": None,
+                        "status": "provided",
+                        "confidence_score": 0.95,
+                    }
+                ]
+            }
+        )
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        await extractor.extract("I have a budget.")
+
+
+@pytest.mark.asyncio
+async def test_extract_rejects_duplicate_topics():
+    provider = MockLLMProvider(
+        response=json.dumps(
+            {
+                "qualifications": [
+                    {
+                        "topic": "budget",
+                        "value": "AED 30000",
+                        "status": "provided",
+                        "confidence_score": 0.95,
+                    },
+                    {
+                        "topic": "budget",
+                        "value": "AED 50000",
+                        "status": "provided",
+                        "confidence_score": 0.90,
+                    },
+                ]
+            }
+        )
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    with pytest.raises(ValueError, match="Duplicate qualification topic"):
+        await extractor.extract("My budget is AED 30000 or AED 50000.")
+
+
+@pytest.mark.asyncio
+async def test_extract_rejects_invalid_confidence_score():
+    provider = MockLLMProvider(
+        response=json.dumps(
+            {
+                "qualifications": [
+                    {
+                        "topic": "budget",
+                        "value": "AED 30000",
+                        "status": "provided",
+                        "confidence_score": 1.5,
+                    }
+                ]
+            }
+        )
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    with pytest.raises(ValueError, match="Invalid qualification"):
+        await extractor.extract("My budget is AED 30000.")
+
+
+@pytest.mark.asyncio
+async def test_extract_identifies_explicit_correction():
+    provider = MockLLMProvider(
+        response=json.dumps(
+            {
+                "qualifications": [
+                    {
+                        "topic": "budget",
+                        "value": "AED 50000",
+                        "status": "provided",
+                        "confidence_score": 0.95,
+                        "is_correction": True,
+                    }
+                ]
+            }
+        )
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract("Actually, change my budget to AED 50000.")
+
+    assert len(result) == 1
+    assert result[0].is_correction is True
+    assert result[0].value == "AED 50000"

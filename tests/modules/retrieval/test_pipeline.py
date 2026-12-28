@@ -7,7 +7,6 @@ import pytest
 from sales_assistant.modules.retrieval.pipeline import (
     RetrievalPipeline,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
     RetrievalRequest,
     RetrievalResponse,

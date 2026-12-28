@@ -8,24 +8,21 @@ import httpx
 
 from sales_assistant.core.config import settings
 from sales_assistant.infrastructure.scraping.client import WebsiteClient
-from sales_assistant.infrastructure.scraping.url_normalizer import (
-    normalize_url,
-)
 from sales_assistant.infrastructure.scraping.domain_validator import (
     DomainValidator,
 )
 from sales_assistant.infrastructure.scraping.html_parser import (
     parse_html,
 )
-from sales_assistant.infrastructure.scraping.link_discoverer import (
-    discover_internal_links,
+from sales_assistant.infrastructure.scraping.page_validator import (
+    is_archive_url,
+    validate_html_page,
 )
 from sales_assistant.infrastructure.scraping.pdf_discoverer import (
     is_pdf_url,
 )
-from sales_assistant.infrastructure.scraping.page_validator import (
-    validate_html_page,
-    is_archive_url,
+from sales_assistant.infrastructure.scraping.url_normalizer import (
+    normalize_url,
 )
 from sales_assistant.infrastructure.scraping.url_scope import (
     is_excluded_url,

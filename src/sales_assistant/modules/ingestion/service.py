@@ -10,22 +10,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sales_assistant.infrastructure.scraping.html_parser import (
     parse_html,
 )
-
-from sales_assistant.modules.ingestion.normalizer import (
-    normalize_blocks,
-    normalize_text,
-    build_cleaned_content,
-    serialize_blocks,
-)
-
 from sales_assistant.modules.ingestion.hashing import (
     generate_content_hash,
 )
-
 from sales_assistant.modules.ingestion.metadata_extractor import (
     BusinessMetadataExtractor,
 )
-
+from sales_assistant.modules.ingestion.normalizer import (
+    build_cleaned_content,
+    normalize_blocks,
+    normalize_text,
+    serialize_blocks,
+)
 from sales_assistant.modules.ingestion.versioning import (
     VersioningResult,
     save_document_version,

@@ -1,17 +1,15 @@
 
-from uuid import uuid4
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
-
-from sales_assistant.modules.retrieval.query_enhanced_pipeline import (
-    QueryEnhancedRetrievalPipeline,
-)
 
 from sales_assistant.modules.retrieval.context_builder import (
     ContextBuilder,
 )
-
+from sales_assistant.modules.retrieval.query_enhanced_pipeline import (
+    QueryEnhancedRetrievalPipeline,
+)
 from sales_assistant.modules.retrieval.schemas import (
     RetrievalRequest,
     RetrievalResponse,

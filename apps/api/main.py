@@ -1,36 +1,31 @@
 
-from contextlib import asynccontextmanager
+from __future__ import annotations
+
+import logging
 
 from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.api.lifespan import lifespan
+from apps.api.routers.conversation import (
+    router as conversation_router,
+)
 from sales_assistant.infrastructure.database.session import (
-    engine,
     get_db_session,
+)
+from sales_assistant.infrastructure.llm.exceptions import (
+    LLMConfigurationError,
+    LLMGenerationError,
+    LLMProviderError,
 )
 from sales_assistant.modules.generation.schemas import (
     GenerationRequest,
     GenerationResponse,
 )
 from sales_assistant.modules.generation.service import GenerationService
-from apps.api.routers.conversation import router as conversation_router
-
-import logging
-from sqlalchemy.exc import SQLAlchemyError
-
-from sales_assistant.infrastructure.llm.exceptions import (
-    LLMConfigurationError,
-    LLMGenerationError,
-    LLMProviderError,
-)
 
 logger = logging.getLogger(__name__)
-
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    """Manage application resources."""
-    yield
-    await engine.dispose()
 
 
 app = FastAPI(
@@ -38,6 +33,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
 app.include_router(conversation_router)
 
 
@@ -52,7 +48,7 @@ async def health() -> dict[str, str]:
 )
 async def chat(
     request: GenerationRequest,
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> GenerationResponse:
 
     service = None
@@ -60,9 +56,7 @@ async def chat(
     try:
         service = GenerationService(session=session)
 
-        response = await service.generate(request)
-
-        return response
+        return await service.generate(request)
 
     except LLMConfigurationError as exc:
         logger.exception("LLM configuration failure")

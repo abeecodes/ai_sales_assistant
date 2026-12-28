@@ -3,7 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 Jurisdiction = Literal["mainland", "free_zone", "offshore"]
 
 LicenseType = Literal[

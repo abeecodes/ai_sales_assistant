@@ -1,5 +1,9 @@
 
+from __future__ import annotations
+
 import os
+from typing import Any
+from uuid import UUID
 
 import httpx
 import streamlit as st
@@ -14,7 +18,15 @@ API_URL = os.getenv(
     "http://127.0.0.1:8000",
 ).rstrip("/")
 
-CHAT_ENDPOINT = f"{API_URL}/api/chat"
+CONVERSATION_ENDPOINT = f"{API_URL}/api/v1/conversations"
+MESSAGE_ENDPOINT = f"{CONVERSATION_ENDPOINT}/message"
+
+TIMEOUT = 120.0
+
+
+# --------------------------------------------------
+# Page configuration
+# --------------------------------------------------
 
 st.set_page_config(
     page_title="InZone | Business Setup Assistant",
@@ -30,28 +42,180 @@ st.set_page_config(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+if "conversation_id" not in st.session_state:
+    st.session_state.conversation_id = st.query_params.get(
+        "conversation_id"
+    )
+
+if "loaded_conversation_id" not in st.session_state:
+    st.session_state.loaded_conversation_id = None
+
+if "conversation_state" not in st.session_state:
+    st.session_state.conversation_state = None
+
 
 # --------------------------------------------------
 # API communication
 # --------------------------------------------------
 
-def ask_assistant(question: str) -> dict:
-    payload = {
-        "query": question,
-        "top_k": 5,
-        "min_similarity": 0.0,
-        "temperature": 0.2,
-        "max_tokens": 1024,
-    }
+def api_request(
+    method: str,
+    endpoint: str,
+    payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
 
-    with httpx.Client(timeout=120.0) as client:
-        response = client.post(
-            CHAT_ENDPOINT,
+    with httpx.Client(timeout=TIMEOUT) as client:
+        response = client.request(
+            method=method,
+            url=endpoint,
             json=payload,
         )
 
         response.raise_for_status()
         return response.json()
+
+
+def create_conversation() -> str:
+
+    result = api_request(
+        "POST",
+        CONVERSATION_ENDPOINT,
+        {
+            "channel": "web",
+            "metadata": {
+                "source": "streamlit",
+            },
+        },
+    )
+
+    conversation_id = result["conversation_id"]
+
+    st.session_state.conversation_id = conversation_id
+    st.session_state.messages = []
+    st.session_state.conversation_state = result
+    st.session_state.loaded_conversation_id = conversation_id
+
+    st.query_params["conversation_id"] = conversation_id
+
+    return conversation_id
+
+
+def load_conversation(conversation_id: str) -> None:
+
+    result = api_request(
+        "GET",
+        f"{CONVERSATION_ENDPOINT}/{conversation_id}/history",
+    )
+
+    messages = []
+
+    for item in result.get("messages", []):
+
+        role = item["role"]
+
+        if role == "customer":
+            role = "user"
+
+        if role not in {"user", "assistant"}:
+            continue
+
+        metadata = item.get("message_metadata") or {}
+
+        messages.append(
+            {
+                "role": role,
+                "content": item["content"],
+                "sources": metadata.get(
+                    "sources",
+                    metadata.get("retrieval_sources", []),
+                ),
+            }
+        )
+
+    st.session_state.messages = messages
+    st.session_state.conversation_state = result
+    st.session_state.loaded_conversation_id = conversation_id
+
+
+def send_message(
+    conversation_id: str,
+    message: str,
+) -> dict[str, Any]:
+
+    return api_request(
+        "POST",
+        MESSAGE_ENDPOINT,
+        {
+            "conversation_id": conversation_id,
+            "message": message,
+            "channel": "web",
+        },
+    )
+
+
+# --------------------------------------------------
+# Source display
+# --------------------------------------------------
+
+def display_sources(sources: list[dict[str, Any]]) -> None:
+
+    if not sources:
+        return
+
+    with st.expander("Sources used"):
+
+        for source in sources:
+
+            title = source.get(
+                "document_title",
+                "InZone source",
+            )
+
+            url = source.get("source_url")
+
+            if url:
+                st.markdown(f"**[{title}]({url})**")
+            else:
+                st.markdown(f"**{title}**")
+
+
+# --------------------------------------------------
+# Load conversation from URL
+# --------------------------------------------------
+
+conversation_id = st.session_state.conversation_id
+
+if conversation_id:
+
+    if (
+        st.session_state.loaded_conversation_id
+        != conversation_id
+    ):
+
+        try:
+            UUID(str(conversation_id))
+            load_conversation(str(conversation_id))
+
+        except ValueError:
+            st.error("Invalid conversation ID.")
+            st.session_state.conversation_id = None
+            st.session_state.messages = []
+
+        except httpx.HTTPStatusError as exc:
+
+            if exc.response.status_code == 404:
+                st.error("Conversation not found or unavailable.")
+            else:
+                st.error(
+                    f"Unable to load conversation: "
+                    f"HTTP {exc.response.status_code}"
+                )
+
+            st.session_state.conversation_id = None
+            st.session_state.messages = []
+
+        except httpx.RequestError:
+            st.error("Unable to connect to the backend API.")
 
 
 # --------------------------------------------------
@@ -87,8 +251,8 @@ st.markdown(
 # --------------------------------------------------
 
 with st.sidebar:
-    st.title("InZone Assistant")
 
+    st.title("InZone Assistant")
     st.caption("Dubai Business Setup")
 
     st.divider()
@@ -106,15 +270,64 @@ with st.sidebar:
 
     st.divider()
 
-    if st.button("Clear conversation", use_container_width=True):
+    if st.button(
+        "➕ New conversation",
+        use_container_width=True,
+    ):
+
+        st.session_state.conversation_id = None
+        st.session_state.loaded_conversation_id = None
         st.session_state.messages = []
+        st.session_state.conversation_state = None
+
+        if "conversation_id" in st.query_params:
+            del st.query_params["conversation_id"]
+
         st.rerun()
 
-    st.caption("Knowledge is currently limited to indexed InZone website content.")
+    if st.session_state.conversation_id:
+
+        st.caption("Current conversation")
+
+        st.code(
+            str(st.session_state.conversation_id),
+            language=None,
+        )
+
+    state = st.session_state.conversation_state
+
+    if state:
+
+        st.divider()
+        st.markdown("**Qualification progress**")
+
+        percentage = state.get(
+            "completion_percentage",
+            0,
+        )
+
+        st.progress(
+            int(percentage),
+            text=f"{percentage:.0f}% completed",
+        )
+
+        st.caption(
+            f"Stage: {state.get('current_stage', 'initial')}"
+        )
+
+        for topic in state.get("missing_topics", []):
+            st.caption(f"Pending: {topic.replace('_', ' ').title()}")
+
+    st.divider()
+
+    st.caption(
+        "Knowledge is currently limited to indexed "
+        "InZone website content."
+    )
 
 
 # --------------------------------------------------
-# Display previous messages
+# Display conversation history
 # --------------------------------------------------
 
 for message in st.session_state.messages:
@@ -124,19 +337,7 @@ for message in st.session_state.messages:
         st.markdown(message["content"])
 
         if message["role"] == "assistant":
-            sources = message.get("sources", [])
-
-            if sources:
-                with st.expander("Sources used"):
-                    for source in sources:
-                        title = (
-                            source.get("document_title")
-                            or "InZone source"
-                        )
-
-                        st.markdown(
-                            f"**[{title}]({source['source_url']})**"
-                        )
+            display_sources(message.get("sources", []))
 
 
 # --------------------------------------------------
@@ -150,45 +351,46 @@ question = st.chat_input(
 
 if question:
 
-    # Display customer question
-    st.session_state.messages.append(
-        {
-            "role": "user",
-            "content": question,
-        }
-    )
-
     with st.chat_message("user"):
         st.markdown(question)
 
-    # Generate assistant response
     with st.chat_message("assistant"):
 
         with st.spinner("Finding relevant InZone information..."):
 
             try:
-                result = ask_assistant(question)
 
-                answer = result.get(
-                    "answer",
-                    "I couldn't generate a response.",
+                conversation_id = st.session_state.conversation_id
+
+                # Create a conversation if one doesn't exist.
+                if not conversation_id:
+                    conversation_id = create_conversation()
+
+                # Process through ConversationService.
+                result = send_message(
+                    conversation_id=conversation_id,
+                    message=question,
                 )
 
-                sources = result.get("sources", [])
+                customer_message = result["customer_message"]
+                assistant_message = result["assistant_message"]
 
-                st.markdown(answer)
+                answer = assistant_message["content"]
 
-                if sources:
-                    with st.expander("Sources used"):
-                        for source in sources:
-                            title = (
-                                source.get("document_title")
-                                or "InZone source"
-                            )
+                sources = (
+                    assistant_message.get("message_metadata") or {}
+                ).get(
+                    "sources",
+                    [],
+                )
 
-                            st.markdown(
-                                f"**[{title}]({source['source_url']})**"
-                            )
+                # Use the actual persisted messages returned by API.
+                st.session_state.messages.append(
+                    {
+                        "role": "user",
+                        "content": customer_message["content"],
+                    }
+                )
 
                 st.session_state.messages.append(
                     {
@@ -198,20 +400,23 @@ if question:
                     }
                 )
 
+                st.session_state.conversation_state = result["state"]
+
+                st.markdown(answer)
+                display_sources(sources)
+
             except httpx.HTTPStatusError as exc:
 
-                error_message = (
+                st.error(
                     f"API returned HTTP {exc.response.status_code}. "
-                    "Please check the backend logs."
+                    f"Details: {exc.response.text}"
                 )
-
-                st.error(error_message)
 
             except httpx.RequestError:
 
                 st.error(
                     "Unable to connect to the AI assistant. "
-                    "Make sure the FastAPI backend is running."
+                    "Make sure FastAPI is running."
                 )
 
             except Exception as exc:

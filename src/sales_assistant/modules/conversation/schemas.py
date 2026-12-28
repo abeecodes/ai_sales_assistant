@@ -6,7 +6,6 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-
 ConversationStatus = Literal[
     "active",
     "completed",
@@ -54,6 +53,7 @@ class QualificationData(BaseModel):
     status: QualificationStatus = "provided"
     confidence_score: float = Field(default=1.0, ge=0.0, le=1.0)
     source_message_id: UUID | None = None
+    is_correction: bool = False
 
 
 class ConversationMessageResponse(BaseModel):
@@ -80,13 +80,9 @@ class ConversationStateResponse(BaseModel):
     status: ConversationStatus
     current_stage: str
 
-    qualifications: list[ConversationQualificationResponse] = Field(
-        default_factory=list
-    )
+    qualifications: list[ConversationQualificationResponse] = Field(default_factory=list)
 
-    missing_topics: list[QualificationTopic] = Field(
-        default_factory=list
-    )
+    missing_topics: list[QualificationTopic] = Field(default_factory=list)
 
     completion_percentage: float = Field(
         default=0.0,
@@ -107,14 +103,9 @@ class ConversationHistoryResponse(BaseModel):
     status: ConversationStatus
     current_stage: str
 
-    messages: list[ConversationMessageResponse] = Field(
-        default_factory=list
-    )
+    messages: list[ConversationMessageResponse] = Field(default_factory=list)
 
-    qualifications: list[ConversationQualificationResponse] = Field(
-        default_factory=list
-    )
+    qualifications: list[ConversationQualificationResponse] = Field(default_factory=list)
 
     created_at: datetime
     updated_at: datetime
-

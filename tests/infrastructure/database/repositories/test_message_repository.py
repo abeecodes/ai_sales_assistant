@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -92,7 +92,7 @@ async def test_get_conversation_history(db_session):
 
     # Explicit timestamps avoid ambiguity from PostgreSQL's
     # transaction-level now() timestamp default.
-    base_time = datetime.now(timezone.utc)
+    base_time = datetime.now(UTC)
 
     first.created_at = base_time
     second.created_at = base_time + timedelta(seconds=1)
@@ -127,7 +127,7 @@ async def test_get_history_with_limit_returns_latest_messages(db_session):
         )
         messages.append(message)
 
-    base_time = datetime.now(timezone.utc)
+    base_time = datetime.now(UTC)
 
     for index, message in enumerate(messages):
         message.created_at = base_time + timedelta(seconds=index)
@@ -165,7 +165,7 @@ async def test_get_latest_message(db_session):
         "Welcome",
     )
 
-    base_time = datetime.now(timezone.utc)
+    base_time = datetime.now(UTC)
     first.created_at = base_time
     second.created_at = base_time + timedelta(seconds=1)
 

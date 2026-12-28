@@ -1,4 +1,3 @@
-
 from typing import Any
 from uuid import UUID
 
@@ -8,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sales_assistant.infrastructure.database.models.conversation import (
     ConversationQualification,
 )
-
 
 QUALIFICATION_TOPICS = (
     "budget",
@@ -50,9 +48,7 @@ class QualificationRepository:
     ) -> list[ConversationQualification]:
         result = await self.session.execute(
             select(ConversationQualification)
-            .where(
-                ConversationQualification.conversation_id == conversation_id
-            )
+            .where(ConversationQualification.conversation_id == conversation_id)
             .order_by(ConversationQualification.topic.asc())
         )
         return list(result.scalars().all())
@@ -65,6 +61,7 @@ class QualificationRepository:
         status: str = "provided",
         confidence_score: float | None = None,
         source_message_id: UUID | None = None,
+        allow_confirmed_correction: bool = False,
     ) -> ConversationQualification:
         if topic not in QUALIFICATION_TOPICS:
             raise ValueError(f"Unsupported qualification topic: {topic}")
@@ -79,6 +76,16 @@ class QualificationRepository:
             conversation_id=conversation_id,
             topic=topic,
         )
+        if (
+            qualification is not None
+            and qualification.status == "confirmed"
+            and not allow_confirmed_correction
+        ):
+            if value != qualification.value or status != "confirmed":
+                raise ValueError(
+                    f"Cannot overwrite confirmed qualification: {topic}. "
+                    "An explicit correction must be approved first."
+                )
 
         if qualification is None:
             qualification = ConversationQualification(
@@ -106,16 +113,10 @@ class QualificationRepository:
         qualifications = await self.get_all(conversation_id)
 
         existing_topics = {
-            item.topic
-            for item in qualifications
-            if item.status in {"provided", "confirmed"}
+            item.topic for item in qualifications if item.status in {"provided", "confirmed"}
         }
 
-        return [
-            topic
-            for topic in QUALIFICATION_TOPICS
-            if topic not in existing_topics
-        ]
+        return [topic for topic in QUALIFICATION_TOPICS if topic not in existing_topics]
 
     async def get_by_status(
         self,

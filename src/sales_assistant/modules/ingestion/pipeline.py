@@ -2,40 +2,36 @@
 from __future__ import annotations
 
 from typing import Any
-from uuid import UUID
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from sales_assistant.core.config import settings
+from sales_assistant.infrastructure.database.models.source import (
+    Document,
+    WebsitePage,
+    WebsiteSource,
+)
+from sales_assistant.infrastructure.embeddings.huggingface import (
+    HuggingFaceEmbeddingProvider,
+)
 from sales_assistant.infrastructure.scraping.crawler import (
     WebsiteCrawler,
 )
 from sales_assistant.infrastructure.scraping.url_normalizer import (
     normalize_url,
 )
-from sales_assistant.modules.ingestion.service import (
-    ingest_html_page,
-)
-from sales_assistant.infrastructure.database.models.source import (
-    Document,
-    WebsitePage,
-    WebsiteSource,
-)
-
-from sales_assistant.infrastructure.embeddings.huggingface import (
-    HuggingFaceEmbeddingProvider,
-)
-
 from sales_assistant.modules.ingestion.chunker import (
     get_document_chunker,
 )
-
 from sales_assistant.modules.ingestion.chunking_service import (
     DocumentChunkingService,
 )
-
+from sales_assistant.modules.ingestion.service import (
+    ingest_html_page,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 

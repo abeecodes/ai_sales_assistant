@@ -4,9 +4,9 @@ from collections import defaultdict
 from typing import Any
 
 from sales_assistant.modules.retrieval.schemas import (
-    RetrievedChunk,
-    ContextBlock,
     AssembledContext,
+    ContextBlock,
+    RetrievedChunk,
 )
 
 

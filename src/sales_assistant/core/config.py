@@ -1,9 +1,10 @@
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
-from pydantic import Field
+
 
 class Settings(BaseSettings):
     # Application
@@ -28,8 +29,18 @@ class Settings(BaseSettings):
     postgres_user: str = "app_user"
     postgres_password: str
 
-    # Redis
+   # Redis
     redis_url: str = "redis://localhost:6379/0"
+    redis_conversation_ttl_seconds: int = Field(
+        default=86400,
+        ge=60,
+    )
+    redis_history_limit: int = Field(
+        default=20,
+        ge=1,
+        le=100,
+    )
+
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"
 

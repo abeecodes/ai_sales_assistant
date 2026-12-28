@@ -4,11 +4,9 @@ from sales_assistant.modules.generation.schemas import (
     GenerationResponse,
     SourceReference,
 )
-
 from sales_assistant.modules.generation.service import (
     GenerationService,
 )
-
 
 __all__ = [
     "GenerationRequest",

@@ -1,5 +1,4 @@
 
-import pytest
 
 from sales_assistant.infrastructure.scraping.page_validator import (
     validate_html_page,
@@ -81,9 +80,6 @@ def test_insufficient_content_is_rejected():
     assert result.is_valid is False
     assert result.rejection_reason == "insufficient_meaningful_content"
 
-from sales_assistant.infrastructure.scraping.page_validator import (
-    validate_html_page,
-)
 
 
 def test_application_form_page_is_rejected():

@@ -1,6 +1,5 @@
 
 import pytest
-
 from transformers import AutoTokenizer
 
 from sales_assistant.modules.ingestion.chunker import (

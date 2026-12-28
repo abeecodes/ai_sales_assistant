@@ -1,8 +1,8 @@
 
 from sales_assistant.modules.ingestion.normalizer import (
-    normalize_text,
-    normalize_blocks,
     build_cleaned_content,
+    normalize_blocks,
+    normalize_text,
 )
 
 

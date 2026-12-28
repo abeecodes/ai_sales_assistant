@@ -1,8 +1,8 @@
 
+from unittest.mock import MagicMock, patch
+
 import numpy as np
 import pytest
-
-from unittest.mock import MagicMock, patch
 
 from sales_assistant.infrastructure.embeddings.huggingface import (
     HuggingFaceEmbeddingProvider,

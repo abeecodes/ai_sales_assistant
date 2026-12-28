@@ -6,20 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sales_assistant.infrastructure.llm.base import BaseLLMProvider
 from sales_assistant.infrastructure.llm.factory import LLMProviderFactory
 from sales_assistant.infrastructure.llm.schemas import LLMRequest
-
-from sales_assistant.modules.retrieval.schemas import (
-    RetrievalRequest,
-    AssembledContext,
-)
-
-from sales_assistant.modules.retrieval.pipeline import RetrievalPipeline
-
 from sales_assistant.modules.generation.prompt_builder import PromptBuilder
-
 from sales_assistant.modules.generation.schemas import (
     GenerationRequest,
     GenerationResponse,
     SourceReference,
+)
+from sales_assistant.modules.retrieval.pipeline import RetrievalPipeline
+from sales_assistant.modules.retrieval.schemas import (
+    AssembledContext,
+    RetrievalRequest,
 )
 
 

@@ -1,10 +1,16 @@
 import math
+from urllib.parse import urlparse
 
-from sales_assistant.modules.evaluation.schemas import RetrievalMetrics
+from sales_assistant.modules.evaluation.schemas import (
+    FactAssessment,
+    RequiredFact,
+    RetrievalMetrics,
+)
 
+# ============================================================
+# LEGACY KEYWORD METRICS
+# ============================================================
 
-# Controlled aliases for known terminology differences.
-# Add aliases only when they are genuinely equivalent.
 KEYWORD_ALIASES: dict[str, list[str]] = {
     "business license": [
         "business licence",
@@ -22,17 +28,14 @@ KEYWORD_ALIASES: dict[str, list[str]] = {
 
 
 def normalize_text(value: str) -> str:
-    """Normalize text for case-insensitive phrase matching."""
     return " ".join(value.casefold().split())
 
 
 def normalize_url(url: str) -> str:
-    """Normalize trailing slashes and case for URL comparison."""
     return url.strip().rstrip("/").casefold()
 
 
 def unique_urls(urls: list[str]) -> list[str]:
-    """Remove duplicate URLs while preserving their original order."""
     result = []
     seen = set()
 
@@ -47,19 +50,27 @@ def unique_urls(urls: list[str]) -> list[str]:
 
 
 def keyword_variants(keyword: str) -> list[str]:
-    """Return the canonical keyword and its configured aliases."""
     variants = [keyword]
-    variants.extend(KEYWORD_ALIASES.get(
-        normalize_text(keyword),
-        [],
-    ))
 
-    return list(dict.fromkeys(
-        normalize_text(variant)
-        for variant in variants
-        if normalize_text(variant)
-    ))
+    variants.extend(
+        KEYWORD_ALIASES.get(
+            normalize_text(keyword),
+            [],
+        )
+    )
 
+    return list(
+        dict.fromkeys(
+            normalize_text(variant)
+            for variant in variants
+            if normalize_text(variant)
+        )
+    )
+
+
+# ============================================================
+# LEGACY RANKING METRICS
+# ============================================================
 
 def calculate_ranking_metrics(
     expected_source_urls: list[str],
@@ -116,14 +127,21 @@ def calculate_ranking_metrics(
         if rank <= 5
     )
 
-    ideal_relevant_count = min(len(relevant_sources), 5)
+    ideal_relevant_count = min(
+        len(relevant_sources),
+        5,
+    )
 
     idcg = sum(
         1 / math.log2(rank + 1)
         for rank in range(1, ideal_relevant_count + 1)
     )
 
-    ndcg_at_5 = dcg / idcg if idcg else 0.0
+    ndcg_at_5 = (
+        dcg / idcg
+        if idcg
+        else 0.0
+    )
 
     return (
         round(recall_at_5, 4),
@@ -133,6 +151,10 @@ def calculate_ranking_metrics(
     )
 
 
+# ============================================================
+# LEGACY RETRIEVAL METRICS
+# ============================================================
+
 def calculate_retrieval_metrics(
     expected_keywords: list[str],
     retrieved_text: str,
@@ -140,13 +162,7 @@ def calculate_retrieval_metrics(
     retrieved_source_urls: list[str],
     retrieved_chunks: int,
     context_blocks: int,
-) -> tuple[
-    RetrievalMetrics,
-    list[str],
-    list[str],
-    list[str],
-    list[str],
-]:
+):
 
     normalized_text = normalize_text(retrieved_text)
 
@@ -203,8 +219,8 @@ def calculate_retrieval_metrics(
         mrr,
         ndcg_at_5,
     ) = calculate_ranking_metrics(
-        expected_source_urls=expected_urls,
-        retrieved_source_urls=retrieved_urls,
+        expected_urls,
+        retrieved_urls,
     )
 
     metrics = RetrievalMetrics(
@@ -232,3 +248,123 @@ def calculate_retrieval_metrics(
         matched_sources,
         missing_sources,
     )
+
+
+# ============================================================
+# FACT-CENTRIC METRICS
+# ============================================================
+
+IMPORTANCE_WEIGHTS = {
+    "low": 1,
+    "medium": 2,
+    "high": 3,
+}
+
+
+def calculate_fact_coverage(
+    required_facts: list[RequiredFact],
+    assessments: list[FactAssessment],
+) -> tuple[float, float, float]:
+
+    if not required_facts:
+        return 0.0, 0.0, 0.0
+
+    assessment_map = {
+        item.fact_id: item.supported
+        for item in assessments
+    }
+
+    supported = sum(
+        assessment_map.get(fact.id, False)
+        for fact in required_facts
+    )
+
+    fact_coverage = supported / len(required_facts)
+
+    total_weight = sum(
+        IMPORTANCE_WEIGHTS[fact.importance]
+        for fact in required_facts
+    )
+
+    supported_weight = sum(
+        IMPORTANCE_WEIGHTS[fact.importance]
+        for fact in required_facts
+        if assessment_map.get(fact.id, False)
+    )
+
+    weighted_coverage = (
+        supported_weight / total_weight
+        if total_weight
+        else 0.0
+    )
+
+    critical_facts = [
+        fact
+        for fact in required_facts
+        if fact.importance == "high"
+    ]
+
+    critical_supported = sum(
+        assessment_map.get(fact.id, False)
+        for fact in critical_facts
+    )
+
+    critical_coverage = (
+        critical_supported / len(critical_facts)
+        if critical_facts
+        else 1.0
+    )
+
+    return (
+        round(fact_coverage, 4),
+        round(weighted_coverage, 4),
+        round(critical_coverage, 4),
+    )
+
+
+def calculate_chunk_relevance(
+    relevance_scores: list[int],
+) -> tuple[int, int, float]:
+
+    if not relevance_scores:
+        return 0, 0, 0.0
+
+    relevant = sum(
+        score >= 2
+        for score in relevance_scores
+    )
+
+    irrelevant = len(relevance_scores) - relevant
+
+    precision = relevant / len(relevance_scores)
+
+    return relevant, irrelevant, round(precision, 4)
+
+
+def validate_source_domains(
+    source_urls: list[str],
+    allowed_domains: list[str],
+) -> bool:
+
+    if not allowed_domains:
+        return True
+
+    allowed = {
+        domain.casefold().strip().lstrip(".")
+        for domain in allowed_domains
+    }
+
+    for url in source_urls:
+
+        hostname = (
+            urlparse(url).hostname or ""
+        ).casefold()
+
+        if not any(
+            hostname == domain
+            or hostname.endswith("." + domain)
+            for domain in allowed
+        ):
+            return False
+
+    return True

@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
+from apps.api import main
 from httpx import ASGITransport, AsyncClient
 
-from apps.api import main
 from sales_assistant.infrastructure.database.session import get_db_session
 from sales_assistant.modules.generation.schemas import GenerationResponse
 

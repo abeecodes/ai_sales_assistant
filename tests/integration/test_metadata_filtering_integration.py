@@ -2,7 +2,6 @@
 import hashlib
 
 import pytest
-from sqlalchemy import select
 
 from sales_assistant.infrastructure.database.models.knowledge import (
     DocumentChunk,
@@ -17,6 +16,9 @@ from sales_assistant.infrastructure.retrieval.vector_search import (
 )
 from sales_assistant.modules.retrieval.schemas import MetadataFilters
 
+# ---------------------------------------------------------
+# TEST METADATA
+# ---------------------------------------------------------
 
 @pytest.fixture
 def sample_metadata():
@@ -52,8 +54,19 @@ def sample_metadata():
     ]
 
 
-async def seed_chunks(integration_db, seed_document_version, metadata):
-    """Create indexed PostgreSQL chunks with different business metadata."""
+# ---------------------------------------------------------
+# SEED DATABASE
+# ---------------------------------------------------------
+
+async def seed_chunks(
+    integration_db,
+    seed_document_version,
+    metadata,
+):
+    """
+    Create indexed PostgreSQL chunks with different
+    business metadata.
+    """
 
     document_id, version_id = await seed_document_version(
         cleaned_content=(
@@ -63,7 +76,10 @@ async def seed_chunks(integration_db, seed_document_version, metadata):
     )
 
     async with integration_db() as session:
+
         document = await session.get(Document, document_id)
+
+        assert document is not None
 
         chunk_set = DocumentChunkSet(
             document_version_id=version_id,
@@ -80,13 +96,14 @@ async def seed_chunks(integration_db, seed_document_version, metadata):
         chunks = []
 
         for index, business_metadata in enumerate(metadata):
+
             chunk = DocumentChunk(
                 chunk_set_id=chunk_set.id,
                 chunk_index=index,
                 content=(
-                    f"Dubai business setup requirements. "
+                    "Dubai business setup requirements. "
                     f"Chunk number {index}. "
-                    f"Company formation and licensing information."
+                    "Company formation and licensing information."
                 ),
                 token_count=15,
                 embedding=[1.0] + [0.0] * 383,
@@ -112,8 +129,11 @@ async def seed_chunks(integration_db, seed_document_version, metadata):
         return [chunk.id for chunk in chunks]
 
 
+# ---------------------------------------------------------
+# RUN BOTH REPOSITORIES
+# ---------------------------------------------------------
+
 async def run_both_searches(session, filters):
-    """Run the same metadata filter against both retrieval methods."""
 
     vector_repository = VectorSearchRepository(session)
     keyword_repository = KeywordSearchRepository(session)
@@ -134,30 +154,57 @@ async def run_both_searches(session, filters):
     return vector_results, keyword_results
 
 
+# ---------------------------------------------------------
+# PARAMETERIZED POSTGRESQL INTEGRATION TEST
+# ---------------------------------------------------------
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "filters, expected_indexes",
     [
+
+        # Single-field filtering
         pytest.param(
-            MetadataFilters(jurisdiction=["free_zone"]),
+            MetadataFilters(
+                jurisdiction=["free_zone"],
+            ),
             {0, 2},
             id="jurisdiction",
         ),
+
         pytest.param(
-            MetadataFilters(license_type=["professional"]),
+            MetadataFilters(
+                business_activity=["consultancy"],
+            ),
+            {0, 2},
+            id="business-activity",
+        ),
+
+        pytest.param(
+            MetadataFilters(
+                license_type=["professional"],
+            ),
             {0, 3},
             id="license-type",
         ),
+
         pytest.param(
-            MetadataFilters(topic=["licensing"]),
+            MetadataFilters(
+                topic=["licensing"],
+            ),
             {0, 1},
             id="topic",
         ),
+
         pytest.param(
-            MetadataFilters(content_type=["guide"]),
+            MetadataFilters(
+                content_type=["guide"],
+            ),
             {0, 3},
             id="content-type",
         ),
+
+        # AND logic between different metadata fields
         pytest.param(
             MetadataFilters(
                 jurisdiction=["free_zone"],
@@ -166,17 +213,52 @@ async def run_both_searches(session, filters):
             {0},
             id="multiple-fields-and",
         ),
+
         pytest.param(
             MetadataFilters(
-                jurisdiction=["free_zone", "mainland"],
+                jurisdiction=["free_zone"],
+                business_activity=["consultancy"],
+                license_type=["commercial"],
+                topic=["business_setup"],
+            ),
+            {2},
+            id="multiple-fields-combined",
+        ),
+
+        # OR logic within the same metadata field
+        pytest.param(
+            MetadataFilters(
+                jurisdiction=[
+                    "free_zone",
+                    "mainland",
+                ],
             ),
             {0, 1, 2},
             id="multiple-values-or",
         ),
+
+        pytest.param(
+            MetadataFilters(
+                license_type=[
+                    "professional",
+                    "commercial",
+                ],
+            ),
+            {0, 1, 2, 3},
+            id="license-type-multiple-values-or",
+        ),
+
+        # Empty and absent filters
         pytest.param(
             None,
             {0, 1, 2, 3},
-            id="no-filters",
+            id="no-filters-none",
+        ),
+
+        pytest.param(
+            MetadataFilters(),
+            {0, 1, 2, 3},
+            id="no-filters-empty",
         ),
     ],
 )
@@ -187,25 +269,46 @@ async def test_metadata_filters_against_postgresql(
     filters,
     expected_indexes,
 ):
-    await seed_chunks(
+
+    # Seed isolated test chunks
+    chunk_ids = await seed_chunks(
         integration_db,
         seed_document_version,
         sample_metadata,
     )
 
+    # Convert expected indexes into actual database IDs
+    expected_ids = {
+        chunk_ids[index]
+        for index in expected_indexes
+    }
+
     async with integration_db() as session:
+
         vector_results, keyword_results = await run_both_searches(
             session,
             filters,
         )
 
-    vector_indexes = {
-        result["chunk_index"] for result in vector_results
+    # Extract actual chunk IDs
+    vector_ids = {
+        result["chunk_id"]
+        for result in vector_results
     }
 
-    keyword_indexes = {
-        result["chunk_index"] for result in keyword_results
+    keyword_ids = {
+        result["chunk_id"]
+        for result in keyword_results
     }
 
-    assert vector_indexes == expected_indexes
-    assert keyword_indexes == expected_indexes
+    # Verify semantic retrieval
+    assert vector_ids == expected_ids, (
+        f"Vector search failed for filters={filters}. "
+        f"Expected={expected_ids}, Got={vector_ids}"
+    )
+
+    # Verify keyword retrieval
+    assert keyword_ids == expected_ids, (
+        f"Keyword search failed for filters={filters}. "
+        f"Expected={expected_ids}, Got={keyword_ids}"
+    )

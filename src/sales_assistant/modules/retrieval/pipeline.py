@@ -6,16 +6,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sales_assistant.infrastructure.embeddings.huggingface import (
     HuggingFaceEmbeddingProvider,
 )
-
 from sales_assistant.modules.retrieval.context_builder import (
     ContextBuilder,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
-    RetrievalRequest,
     AssembledContext,
+    RetrievalRequest,
 )
-
 from sales_assistant.modules.retrieval.service import (
     RetrievalService,
 )

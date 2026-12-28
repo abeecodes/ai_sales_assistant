@@ -1,20 +1,19 @@
 
 from typing import Any, Literal, Protocol
 
-from sales_assistant.modules.evaluation.schemas import (
-    EvaluationCase,
-    EvaluationResult,
-)
-
 from sales_assistant.modules.evaluation.metrics import (
     calculate_retrieval_metrics,
 )
-
-from sales_assistant.modules.retrieval.schemas import (
-    RetrievalRequest,
-    AssembledContext,
+from sales_assistant.modules.evaluation.schemas import (
+    ChunkRelevance,
+    EvaluationCase,
+    EvaluationResult,
+    FactAssessment,
 )
-
+from sales_assistant.modules.retrieval.schemas import (
+    AssembledContext,
+    RetrievalRequest,
+)
 
 RetrievalMode = Literal["semantic", "keyword", "hybrid"]
 
@@ -28,6 +27,23 @@ class RetrievalPipelineProtocol(Protocol):
         ...
 
 
+class FactAssessorProtocol(Protocol):
+
+    async def assess_fact(
+        self,
+        question: str,
+        required_fact: str,
+        chunks: list[dict[str, Any]],
+    ) -> FactAssessment:
+        ...
+
+    async def assess_chunk_relevance(
+        self,
+        question: str,
+        chunks: list[dict[str, Any]],
+    ) -> list[ChunkRelevance]:
+        ...
+
 class RAGEvaluator:
 
     def __init__(
@@ -36,6 +52,8 @@ class RAGEvaluator:
         keyword_threshold: float = 0.8,
         source_threshold: float = 0.5,
         retrieval_mode: RetrievalMode = "hybrid",
+        fact_assessor: FactAssessorProtocol | None = None,
+        fact_coverage_threshold: float = 0.8,
     ) -> None:
 
         if retrieval_mode not in ("semantic", "keyword", "hybrid"):
@@ -47,6 +65,9 @@ class RAGEvaluator:
         self.keyword_threshold = keyword_threshold
         self.source_threshold = source_threshold
         self.retrieval_mode = retrieval_mode
+
+        self.fact_assessor = fact_assessor
+        self.fact_coverage_threshold = fact_coverage_threshold
 
     @staticmethod
     def _print_context_diagnostics(
@@ -439,6 +460,51 @@ class RAGEvaluator:
             },
         }
 
+    async def _evaluate_facts(
+        self,
+        case: EvaluationCase,
+        context: AssembledContext,
+    ) -> tuple[list[FactAssessment], list[ChunkRelevance]]:
+
+        if self.fact_assessor is None:
+            raise RuntimeError(
+                "Fact assessor is required for fact-centric evaluation."
+            )
+
+        chunks = []
+
+        for block in context.blocks:
+            for index, chunk_id in enumerate(block.chunk_ids):
+                chunks.append({
+                    "chunk_id": str(chunk_id),
+                    "source_url": block.source_url,
+                    "document_title": block.document_title,
+                    "content": block.content,
+                })
+
+        assessments = []
+
+        for fact in case.required_facts:
+            assessment = await self.fact_assessor.assess_fact(
+                question=case.question,
+                required_fact=fact.description,
+                chunks=chunks,
+            )
+
+            if assessment.fact_id != fact.id:
+                raise ValueError(
+                    f"Fact assessor returned incorrect ID for {fact.id}"
+                )
+
+            assessments.append(assessment)
+
+        relevance = await self.fact_assessor.assess_chunk_relevance(
+            question=case.question,
+            chunks=chunks,
+        )
+
+        return assessments, relevance
+
     async def evaluate_case(
         self,
         case: EvaluationCase,
@@ -467,8 +533,13 @@ class RAGEvaluator:
             for block in context.blocks
         ]
 
+        
+        # --------------------------------------------------
+        # Legacy metrics: retain for diagnostics only
+        # --------------------------------------------------
+
         (
-            metrics,
+            legacy_metrics,
             matched_keywords,
             missing_keywords,
             matched_sources,
@@ -482,31 +553,113 @@ class RAGEvaluator:
             context_blocks=context.total_blocks,
         )
 
+        # --------------------------------------------------
+        # New fact-centric evaluation
+        # --------------------------------------------------
+
+        fact_assessments, chunk_relevance = await self._evaluate_facts(
+            case=case,
+            context=context,
+        )
+
+        from sales_assistant.modules.evaluation.metrics import (
+            calculate_chunk_relevance,
+            calculate_fact_coverage,
+            validate_source_domains,
+        )
+
+        (
+            fact_coverage,
+            weighted_fact_coverage,
+            critical_fact_coverage,
+        ) = calculate_fact_coverage(
+            required_facts=case.required_facts,
+            assessments=fact_assessments,
+        )
+
+        relevance_scores = [
+            item.relevance
+            for item in chunk_relevance
+        ]
+
+        relevant, irrelevant, chunk_precision = (
+            calculate_chunk_relevance(relevance_scores)
+        )
+
+        source_constraints_satisfied = validate_source_domains(
+            source_urls=retrieved_source_urls,
+            allowed_domains=case.source_constraints.allowed_domains,
+        )
+
+        missing_facts = [
+            fact.id
+            for fact in case.required_facts
+            if not next(
+                (
+                    assessment.supported
+                    for assessment in fact_assessments
+                    if assessment.fact_id == fact.id
+                ),
+                False,
+            )
+        ]
+
+        # --------------------------------------------------
+        # New pass/fail criteria
+        # --------------------------------------------------
+
         passed = (
-            metrics.keyword_coverage >= self.keyword_threshold
-            and metrics.source_coverage >= self.source_threshold
-        )
-
-        print(f"\nRetrieval mode: {self.retrieval_mode}")
-
-        self._print_context_diagnostics(
-            case=case,
-            context=context,
+            bool(case.required_facts)
+            and weighted_fact_coverage >= self.fact_coverage_threshold
+            and critical_fact_coverage >= 1.0
+            and source_constraints_satisfied
         )
 
         # --------------------------------------------------
-        # Save diagnostics alongside evaluation results
+        # Combined metrics
         # --------------------------------------------------
 
+        from sales_assistant.modules.evaluation.schemas import RetrievalMetrics
         case_trace = self._build_case_diagnostics(
-            case=case,
-            context=context,
-            pipeline_diagnostics=pipeline_diagnostics,
-            matched_keywords=matched_keywords,
-            missing_keywords=missing_keywords,
-            matched_sources=matched_sources,
-            missing_sources=missing_sources,
+                        case=case,
+                        context=context,
+                        pipeline_diagnostics=pipeline_diagnostics,
+                        matched_keywords=matched_keywords,
+                        missing_keywords=missing_keywords,
+                        matched_sources=matched_sources,
+                        missing_sources=missing_sources,
         )
+        metrics = RetrievalMetrics(
+            total_expected_keywords=legacy_metrics.total_expected_keywords,
+            matched_keywords=legacy_metrics.matched_keywords,
+            keyword_coverage=legacy_metrics.keyword_coverage,
+
+            expected_sources=legacy_metrics.expected_sources,
+            retrieved_sources=legacy_metrics.retrieved_sources,
+            source_coverage=legacy_metrics.source_coverage,
+
+            retrieved_chunks=context.total_chunks,
+            context_blocks=context.total_blocks,
+
+            recall_at_5=None,
+            recall_at_10=None,
+            mrr=None,
+            ndcg_at_5=None,
+
+            total_required_facts=len(case.required_facts),
+            supported_facts=sum(
+                item.supported for item in fact_assessments
+            ),
+
+            fact_coverage=fact_coverage,
+            weighted_fact_coverage=weighted_fact_coverage,
+            critical_fact_coverage=critical_fact_coverage,
+
+            relevant_chunks=relevant,
+            irrelevant_chunks=irrelevant,
+            source_constraints_satisfied=source_constraints_satisfied,
+        )
+
 
         saved_diagnostics: dict[str, Any] = {
             "diagnostic_version": "1.0",
@@ -552,6 +705,19 @@ class RAGEvaluator:
                 "missing_sources": missing_sources,
                 "keyword_coverage": metrics.keyword_coverage,
                 "source_coverage": metrics.source_coverage,
+                "fact_coverage": fact_coverage,
+                "weighted_fact_coverage": weighted_fact_coverage,
+                "critical_fact_coverage": critical_fact_coverage,
+                "missing_facts": missing_facts,
+                "source_constraints_satisfied": source_constraints_satisfied,
+                "fact_assessments": [
+                    item.model_dump()
+                    for item in fact_assessments
+                ],
+                "chunk_relevance": [
+                    item.model_dump()
+                    for item in chunk_relevance
+                ],
             },
         }
 
@@ -560,11 +726,19 @@ class RAGEvaluator:
             category=case.category,
             question=case.question,
             retrieval_mode=self.retrieval_mode,
+
             metrics=metrics,
+
             matched_keywords=matched_keywords,
             missing_keywords=missing_keywords,
+
             matched_sources=matched_sources,
             missing_sources=missing_sources,
+
+            fact_assessments=fact_assessments,
+            missing_facts=missing_facts,
+            chunk_relevance=chunk_relevance,
+
             passed=passed,
             diagnostics=saved_diagnostics,
         )

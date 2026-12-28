@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
-
 # These are technical or machine-generated endpoints,
 # not service categories.
 EXCLUDED_PATHS = {

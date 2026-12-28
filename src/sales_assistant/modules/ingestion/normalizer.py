@@ -5,7 +5,6 @@ import unicodedata
 from typing import Any
 
 
-
 def normalize_text(value: str) -> str:
     """
     Normalize Unicode and whitespace while preserving

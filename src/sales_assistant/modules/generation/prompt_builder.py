@@ -1,11 +1,10 @@
 
+from sales_assistant.infrastructure.llm.schemas import ChatMessage
 from sales_assistant.modules.generation.prompts import (
     RAG_PROMPT,
     SYSTEM_PROMPT,
 )
-
 from sales_assistant.modules.retrieval.schemas import AssembledContext
-from sales_assistant.infrastructure.llm.schemas import ChatMessage
 
 
 class PromptBuilder:

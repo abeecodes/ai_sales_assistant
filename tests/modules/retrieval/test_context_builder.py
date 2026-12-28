@@ -6,7 +6,6 @@ import pytest
 from sales_assistant.modules.retrieval.context_builder import (
     ContextBuilder,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
     RetrievedChunk,
 )

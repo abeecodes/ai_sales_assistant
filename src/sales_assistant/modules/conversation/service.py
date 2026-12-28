@@ -1,21 +1,34 @@
-
 from __future__ import annotations
 
+import logging
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sales_assistant.infrastructure.llm.schemas import ChatMessage
+from sales_assistant.infrastructure.cache.redis_client import redis_client
+from sales_assistant.infrastructure.cache.redis_conversation_repository import (
+    RedisConversationRepository,
+)
 from sales_assistant.infrastructure.database.repositories import (
     ConversationRepository,
     MessageRepository,
     QualificationRepository,
 )
-
+from sales_assistant.infrastructure.database.repositories.qualification_history_repository import (
+    QualificationHistoryRepository,
+)
+from sales_assistant.infrastructure.llm.schemas import ChatMessage
+from sales_assistant.modules.conversation.memory_schemas import (
+    ConversationMemory,
+    MemoryMessage,
+    MemoryQualification,
+)
 from sales_assistant.modules.conversation.qualification_extractor import (
     QualificationExtractor,
 )
-
+from sales_assistant.modules.conversation.qualification_resolver import (
+    QualificationResolver,
+)
 from sales_assistant.modules.conversation.schemas import (
     ConversationCreateRequest,
     ConversationHistoryResponse,
@@ -25,9 +38,10 @@ from sales_assistant.modules.conversation.schemas import (
     ConversationResponse,
     ConversationStateResponse,
 )
-
 from sales_assistant.modules.generation.schemas import GenerationRequest
 from sales_assistant.modules.generation.service import GenerationService
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationService:
@@ -40,6 +54,30 @@ class ConversationService:
     Injected LLM services are not closed unless they were created
     internally by this service.
     """
+
+    @staticmethod
+    def _recalculate_memory_topics(memory: ConversationMemory) -> None:
+        all_topics = {
+            "budget",
+            "business_activity",
+            "license_requirement",
+            "jurisdiction",
+            "incorporation_location",
+            "expected_start_timeline",
+        }
+
+        completed_statuses = {"provided", "confirmed"}
+
+        completed_topics = {
+            qualification.topic
+            for qualification in memory.qualifications
+            if qualification.status in completed_statuses
+        }
+
+        memory.completed_topics = sorted(completed_topics)
+        memory.missing_topics = sorted(all_topics - completed_topics)
+
+        memory.completion_percentage = len(completed_topics) / len(all_topics) * 100
 
     def __init__(
         self,
@@ -58,17 +96,196 @@ class ConversationService:
         self.conversation_repository = ConversationRepository(session)
         self.message_repository = MessageRepository(session)
         self.qualification_repository = QualificationRepository(session)
+        self.qualification_history_repository = QualificationHistoryRepository(session)
 
         self._owns_extractor = qualification_extractor is None
         self._owns_generation_service = generation_service is None
 
-        self.qualification_extractor = (
-            qualification_extractor or QualificationExtractor()
+        self.qualification_extractor = qualification_extractor or QualificationExtractor()
+        self.qualification_resolver = QualificationResolver()
+        self.generation_service = generation_service or GenerationService(session=session)
+        try:
+            self.redis_repository: RedisConversationRepository | None = RedisConversationRepository(
+                redis_client.get_client()
+            )
+        except RuntimeError:
+            logger.warning("Redis is not initialized. Conversation service will use PostgreSQL.")
+            self.redis_repository = None
+
+    async def _get_or_hydrate_memory(
+        self,
+        conversation,
+    ) -> ConversationMemory | None:
+        """
+        Return valid cached conversation memory or rebuild it from PostgreSQL.
+
+        PostgreSQL remains the source of truth for messages,
+        qualifications, conversation status and stage.
+        """
+        if self.redis_repository is None:
+            return None
+
+        conversation_id = conversation.id
+
+        try:
+            cached_memory = await self.redis_repository.get_memory(conversation_id)
+        except Exception:
+            logger.exception(
+                "Could not read Redis memory. conversation_id=%s",
+                conversation_id,
+            )
+            cached_memory = None
+
+        # Read authoritative PostgreSQL state.
+        latest_message = await self.message_repository.get_latest(conversation_id)
+
+        qualifications = await self.qualification_repository.get_all(conversation_id)
+
+        database_latest_id = latest_message.id if latest_message is not None else None
+
+        if cached_memory is not None:
+            cached_latest_id = (
+                cached_memory.messages[-1].message_id if cached_memory.messages else None
+            )
+
+            cached_qualifications = {item.topic: item for item in cached_memory.qualifications}
+
+            qualifications_match = len(cached_qualifications) == len(qualifications)
+
+            if qualifications_match:
+                for item in qualifications:
+                    cached_item = cached_qualifications.get(item.topic)
+
+                    if cached_item is None:
+                        qualifications_match = False
+                        break
+
+                    database_confidence = (
+                        float(item.confidence_score) if item.confidence_score is not None else 0.0
+                    )
+
+                    if (
+                        cached_item.value != item.value
+                        or cached_item.status != item.status
+                        or cached_item.confidence_score != database_confidence
+                        or cached_item.source_message_id != item.source_message_id
+                    ):
+                        qualifications_match = False
+                        break
+
+            cache_is_valid = (
+                cached_latest_id == database_latest_id
+                and cached_memory.status == conversation.status
+                and cached_memory.current_stage == conversation.current_stage
+                and qualifications_match
+            )
+
+            if cache_is_valid:
+                return cached_memory
+
+        # Cache is missing or stale: rebuild from PostgreSQL.
+        messages = await self.message_repository.get_history(
+            conversation_id,
+            limit=self.history_limit,
         )
 
-        self.generation_service = (
-            generation_service or GenerationService(session=session)
+        memory = ConversationMemory(
+            conversation_id=conversation_id,
+            status=conversation.status,
+            current_stage=conversation.current_stage,
+            messages=[
+                MemoryMessage(
+                    role=message.role,
+                    content=message.content,
+                    message_id=message.id,
+                    created_at=message.created_at,
+                    message_metadata=message.message_metadata or {},
+                )
+                for message in messages
+            ],
+            qualifications=[
+                MemoryQualification(
+                    topic=item.topic,
+                    value=item.value,
+                    status=item.status,
+                    confidence_score=(
+                        float(item.confidence_score) if item.confidence_score is not None else 0.0
+                    ),
+                    source_message_id=item.source_message_id,
+                    updated_at=item.updated_at,
+                )
+                for item in qualifications
+            ],
+            created_at=conversation.created_at,
+            updated_at=conversation.updated_at,
         )
+        self._recalculate_memory_topics(memory)
+
+        try:
+            await self.redis_repository.save_memory(memory)
+        except Exception:
+            logger.exception(
+                "Could not hydrate Redis memory. conversation_id=%s",
+                conversation_id,
+            )
+
+        return memory
+
+    async def _cache_message(
+        self,
+        conversation_id: UUID,
+        message,
+    ) -> None:
+        if self.redis_repository is None:
+            return
+
+        try:
+            await self.redis_repository.append_message(
+                conversation_id,
+                MemoryMessage(
+                    role=message.role,
+                    content=message.content,
+                    message_id=message.id,
+                    created_at=message.created_at,
+                    message_metadata=message.message_metadata or {},
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to cache conversation message. conversation_id=%s",
+                conversation_id,
+            )
+
+    async def _cache_qualification(
+        self,
+        conversation_id: UUID,
+        qualification,
+    ) -> None:
+        if self.redis_repository is None:
+            return
+
+        try:
+            await self.redis_repository.update_qualification(
+                conversation_id,
+                MemoryQualification(
+                    topic=qualification.topic,
+                    value=qualification.value,
+                    status=qualification.status,
+                    confidence_score=(
+                        float(qualification.confidence_score)
+                        if qualification.confidence_score is not None
+                        else 0.0
+                    ),
+                    source_message_id=qualification.source_message_id,
+                    updated_at=qualification.updated_at,
+                ),
+            )
+        except Exception:
+            logger.exception(
+                "Failed to cache qualification. conversation_id=%s topic=%s",
+                conversation_id,
+                qualification.topic,
+            )
 
     async def start_conversation(
         self,
@@ -87,12 +304,10 @@ class ConversationService:
                 metadata_json=request.metadata,
             )
 
-            await self.qualification_repository.initialize_defaults(
-                conversation.id
-            )
+            await self.qualification_repository.initialize_defaults(conversation.id)
 
             await self.session.commit()
-
+            await self._get_or_hydrate_memory(conversation)
             return await self._build_state(conversation.id)
 
         except Exception:
@@ -126,41 +341,38 @@ class ConversationService:
             # --------------------------------------------------
 
             if request.conversation_id is None:
-
                 conversation = await self.conversation_repository.create(
                     channel=request.channel,
                     current_stage="initial",
                 )
 
-                await self.qualification_repository.initialize_defaults(
-                    conversation.id
-                )
+                await self.qualification_repository.initialize_defaults(conversation.id)
 
             else:
-
-                conversation = (
-                    await self.conversation_repository.get_active(
-                        request.conversation_id
-                    )
+                conversation = await self.conversation_repository.get_active(
+                    request.conversation_id
                 )
 
                 if conversation is None:
-                    raise ValueError(
-                        "Conversation does not exist or is not active."
-                    )
+                    raise ValueError("Conversation does not exist or is not active.")
 
             conversation_id = conversation.id
 
             # --------------------------------------------------
-            # 2. Load previous conversation history
+            # 2. Load conversation memory
             # --------------------------------------------------
 
-            previous_messages = await self.message_repository.get_history(
-                conversation_id,
-                limit=self.history_limit,
-            )
+            memory = await self._get_or_hydrate_memory(conversation)
 
-            history = self._convert_history(previous_messages)
+            if memory is not None:
+                history = self._convert_history(memory.messages)
+            else:
+                previous_messages = await self.message_repository.get_history(
+                    conversation_id,
+                    limit=self.history_limit,
+                )
+
+                history = self._convert_history(previous_messages)
 
             # --------------------------------------------------
             # 3. Save customer message
@@ -176,48 +388,95 @@ class ConversationService:
 
             # Commit customer message separately.
             await self.session.commit()
+            await self._cache_message(
+                conversation_id,
+                customer_message,
+            )
 
             # --------------------------------------------------
             # 4. Extract qualification information
             # --------------------------------------------------
 
-            extracted_qualifications = (
-                await self.qualification_extractor.extract(
-                    latest_message=request.message,
-                    history=history,
-                    source_message_id=customer_message.id,
-                )
+            extracted_qualifications = await self.qualification_extractor.extract(
+                latest_message=request.message,
+                history=history,
+                source_message_id=customer_message.id,
             )
 
             # --------------------------------------------------
-            # 5. Update qualification records
+            # 5. Resolve, update and audit qualifications
             # --------------------------------------------------
 
+            updated_qualifications = []
+
             for extracted in extracted_qualifications:
-
-                existing = (
-                    await self.qualification_repository.get_by_topic(
-                        conversation_id=conversation_id,
-                        topic=extracted.topic,
-                    )
-                )
-
-                # Never overwrite a confirmed qualification with
-                # uncertain or merely provided information.
-                if (
-                    existing is not None
-                    and existing.status == "confirmed"
-                    and extracted.status != "confirmed"
-                ):
-                    continue
-
-                await self.qualification_repository.upsert(
+                existing = await self.qualification_repository.get_by_topic(
                     conversation_id=conversation_id,
                     topic=extracted.topic,
-                    value=extracted.value,
-                    status=extracted.status,
-                    confidence_score=extracted.confidence_score,
+                )
+
+                resolved = self.qualification_resolver.resolve(
+                    existing=existing,
+                    incoming=extracted,
+                )
+
+                # Ignore rejected or low-confidence information.
+                if resolved is None:
+                    continue
+
+                # Determine whether the qualification actually changed.
+                qualification_changed = (
+                    existing is None
+                    or existing.value != resolved.value
+                    or existing.status != resolved.status
+                )
+                # Capture old values BEFORE updating the ORM object.
+                previous_value = existing.value if existing is not None else None
+                previous_status = existing.status if existing is not None else None
+
+                qualification_changed = (
+                    existing is None
+                    or previous_value != resolved.value
+                    or previous_status != resolved.status
+                )
+                qualification = await self.qualification_repository.upsert(
+                    conversation_id=conversation_id,
+                    topic=resolved.topic,
+                    value=resolved.value,
+                    status=resolved.status,
+                    confidence_score=resolved.confidence_score,
                     source_message_id=customer_message.id,
+                    allow_confirmed_correction=(
+                        existing is not None
+                        and existing.status == "confirmed"
+                        and resolved.is_correction
+                    ),
+                )
+
+                # Record only actual qualification changes.
+                if qualification_changed:
+                    await self.qualification_history_repository.create(
+                        qualification_id=qualification.id,
+                        conversation_id=conversation_id,
+                        source_message_id=customer_message.id,
+                        previous_value=previous_value,
+                        new_value=resolved.value,
+                        previous_status=previous_status,
+                        new_status=resolved.status,
+                        confidence_score=resolved.confidence_score,
+                        is_correction=resolved.is_correction,
+                    )
+
+                updated_qualifications.append(qualification)
+
+            # Commit qualification updates and audit records together.
+            await self.session.commit()
+
+            # Update Redis only after successful database commit.
+            for qualification in updated_qualifications:
+                await self._cache_qualification(
+                    conversation_id,
+                    qualification,
                 )
 
             # --------------------------------------------------
@@ -250,6 +509,11 @@ class ConversationService:
 
             await self.session.commit()
 
+            await self._cache_message(
+                conversation_id,
+                assistant_message,
+            )
+
             # --------------------------------------------------
             # 8. Build final response
             # --------------------------------------------------
@@ -258,12 +522,8 @@ class ConversationService:
 
             return ConversationResponse(
                 conversation_id=conversation_id,
-                customer_message=ConversationMessageResponse.model_validate(
-                    customer_message
-                ),
-                assistant_message=ConversationMessageResponse.model_validate(
-                    assistant_message
-                ),
+                customer_message=ConversationMessageResponse.model_validate(customer_message),
+                assistant_message=ConversationMessageResponse.model_validate(assistant_message),
                 state=state,
             )
 
@@ -279,9 +539,7 @@ class ConversationService:
         Retrieve the current conversation state.
         """
 
-        conversation = await self.conversation_repository.get_by_id(
-            conversation_id
-        )
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
 
         if conversation is None:
             raise ValueError("Conversation not found.")
@@ -297,9 +555,7 @@ class ConversationService:
         Retrieve conversation messages and qualification information.
         """
 
-        conversation = await self.conversation_repository.get_by_id(
-            conversation_id
-        )
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
 
         if conversation is None:
             raise ValueError("Conversation not found.")
@@ -309,21 +565,15 @@ class ConversationService:
             limit=limit,
         )
 
-        qualifications = (
-            await self.qualification_repository.get_all(conversation_id)
-        )
+        qualifications = await self.qualification_repository.get_all(conversation_id)
 
         return ConversationHistoryResponse(
             conversation_id=conversation.id,
             status=conversation.status,
             current_stage=conversation.current_stage,
-            messages=[
-                ConversationMessageResponse.model_validate(message)
-                for message in messages
-            ],
+            messages=[ConversationMessageResponse.model_validate(message) for message in messages],
             qualifications=[
-                ConversationQualificationResponse.model_validate(item)
-                for item in qualifications
+                ConversationQualificationResponse.model_validate(item) for item in qualifications
             ],
             created_at=conversation.created_at,
             updated_at=conversation.updated_at,
@@ -337,35 +587,26 @@ class ConversationService:
         Construct the current qualification state.
         """
 
-        conversation = await self.conversation_repository.get_by_id(
-            conversation_id
-        )
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
 
         if conversation is None:
             raise ValueError("Conversation not found.")
 
-        qualifications = (
-            await self.qualification_repository.get_all(conversation_id)
-        )
+        qualifications = await self.qualification_repository.get_all(conversation_id)
 
-        missing_topics = await self.qualification_repository.get_missing(
-            conversation_id
-        )
+        missing_topics = await self.qualification_repository.get_missing(conversation_id)
 
         total_topics = 6
         completed_topics = total_topics - len(missing_topics)
 
-        completion_percentage = (
-            completed_topics / total_topics
-        ) * 100
+        completion_percentage = (completed_topics / total_topics) * 100
 
         return ConversationStateResponse(
             conversation_id=conversation.id,
             status=conversation.status,
             current_stage=conversation.current_stage,
             qualifications=[
-                ConversationQualificationResponse.model_validate(item)
-                for item in qualifications
+                ConversationQualificationResponse.model_validate(item) for item in qualifications
             ],
             missing_topics=missing_topics,
             completion_percentage=round(completion_percentage, 2),
@@ -384,7 +625,6 @@ class ConversationService:
         converted = []
 
         for message in messages:
-
             if message.role == "customer":
                 role = "user"
 

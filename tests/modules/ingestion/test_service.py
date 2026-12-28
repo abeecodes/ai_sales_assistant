@@ -1,6 +1,5 @@
 
 import pytest
-
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,7 +9,6 @@ from sales_assistant.infrastructure.database.models.source import (
     WebsitePage,
     WebsiteSource,
 )
-
 from sales_assistant.modules.ingestion.service import (
     ingest_html_page,
 )

@@ -8,12 +8,10 @@ from sales_assistant.infrastructure.llm.schemas import (
     ChatMessage,
     LLMRequest,
 )
-
 from sales_assistant.modules.query_understanding.prompts import (
     QUERY_UNDERSTANDING_SYSTEM_PROMPT,
     QUERY_UNDERSTANDING_USER_PROMPT,
 )
-
 from sales_assistant.modules.query_understanding.schemas import (
     QueryUnderstandingRequest,
     QueryUnderstandingResponse,

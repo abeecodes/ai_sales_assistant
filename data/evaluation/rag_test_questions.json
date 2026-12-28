@@ -1,68 +1,154 @@
 
 {
   "dataset_name": "InZone RAG Evaluation Dataset",
-  "version": "1.1",
-  "description": "Validated evaluation questions and expected sources based on InZone website content.",
+  "version": "2.0",
+  "description": "Fact-centric RAG evaluation. Multiple approved website pages may collectively support the required facts.",
+
   "cases": [
     {
       "id": "RAG001",
       "category": "mainland_setup",
       "question": "What documents are required for an individual or corporate shareholder to establish a mainland company in Dubai?",
-      "expected_keywords": [
-        "passport copy",
-        "passport sized photo",
-        "residence visa copy",
-        "Emirates ID copy",
-        "board resolution",
-        "Ejari certificate"
+
+      "required_facts": [
+        {
+          "id": "F001",
+          "description": "A passport copy is required.",
+          "importance": "high"
+        },
+        {
+          "id": "F002",
+          "description": "A passport-sized photograph is required.",
+          "importance": "medium"
+        },
+        {
+          "id": "F003",
+          "description": "A residence visa copy may be required.",
+          "importance": "medium"
+        },
+        {
+          "id": "F004",
+          "description": "An Emirates ID copy may be required.",
+          "importance": "medium"
+        },
+        {
+          "id": "F005",
+          "description": "A board resolution is required for the relevant corporate shareholder process.",
+          "importance": "high"
+        },
+        {
+          "id": "F006",
+          "description": "An Ejari certificate is required where applicable.",
+          "importance": "high"
+        }
       ],
-      "expected_source_urls": [
-        "https://www.inzone.ae/product/dubai-mainland-company-formation/"
-      ]
+
+      "source_constraints": {
+        "allowed_domains": ["inzone.ae"],
+        "exact_urls_required": false
+      }
     },
+
     {
       "id": "RAG002",
       "category": "mainland_setup",
       "question": "What are the steps involved in setting up a mainland company in Dubai?",
-      "expected_keywords": [
-        "trade name",
-        "initial approval",
-        "MOA",
-        "rental agreement",
-        "business license"
+
+      "required_facts": [
+        {
+          "id": "F007",
+          "description": "Trade name selection or reservation is part of the setup process.",
+          "importance": "high"
+        },
+        {
+          "id": "F008",
+          "description": "Initial approval is part of the setup process.",
+          "importance": "high"
+        },
+        {
+          "id": "F009",
+          "description": "A Memorandum of Association (MOA) may be required.",
+          "importance": "high"
+        },
+        {
+          "id": "F010",
+          "description": "A rental agreement or relevant premises documentation may be required.",
+          "importance": "medium"
+        },
+        {
+          "id": "F011",
+          "description": "The business licence is obtained as part of the setup process.",
+          "importance": "high"
+        }
       ],
-      "expected_source_urls": [
-        "https://www.inzone.ae/blog/company-registration-in-dubai/",
-        "https://www.inzone.ae/best-business-setup-consultants-in-dubai/"
-      ]
+
+      "source_constraints": {
+        "allowed_domains": ["inzone.ae"],
+        "exact_urls_required": false
+      }
     },
+
     {
       "id": "RAG003",
       "category": "licensing",
       "question": "What types of business licences are available for mainland companies in Dubai?",
-      "expected_keywords": [
-        "commercial",
-        "professional",
-        "industrial"
+
+      "required_facts": [
+        {
+          "id": "F012",
+          "description": "Commercial business licences are available.",
+          "importance": "high"
+        },
+        {
+          "id": "F013",
+          "description": "Professional business licences are available.",
+          "importance": "high"
+        },
+        {
+          "id": "F014",
+          "description": "Industrial business licences are available.",
+          "importance": "high"
+        }
       ],
-      "expected_source_urls": [
-        "https://www.inzone.ae/product/dubai-mainland-company-formation/"
-      ]
+
+      "source_constraints": {
+        "allowed_domains": ["inzone.ae"],
+        "exact_urls_required": false
+      }
     },
+
     {
       "id": "RAG005",
       "category": "government_approvals",
       "question": "Why might a business need additional government approvals during company setup in Dubai?",
-      "expected_keywords": [
-        "business activity",
-        "additional approvals",
-        "government entities",
-        "pre-approval",
-        "post-approval"
+
+      "required_facts": [
+        {
+          "id": "F015",
+          "description": "Additional approvals may depend on the selected business activity.",
+          "importance": "high"
+        },
+        {
+          "id": "F016",
+          "description": "Additional approvals may be required from relevant government entities.",
+          "importance": "high"
+        },
+        {
+          "id": "F017",
+          "description": "Some activities may require pre-approval.",
+          "importance": "high"
+        },
+        {
+          "id": "F018",
+          "description": "Some activities may require post-approval.",
+          "importance": "high"
+        }
       ],
-      "expected_source_urls": [
-        "https://www.inzone.ae/best-business-setup-consultants-in-dubai/"
-      ]
+
+      "source_constraints": {
+        "allowed_domains": ["inzone.ae"],
+        "exact_urls_required": false
+      }
     }
   ]
 }

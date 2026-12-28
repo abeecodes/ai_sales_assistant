@@ -5,16 +5,16 @@ from unittest.mock import AsyncMock
 import pytest
 
 from sales_assistant.infrastructure.llm import groq_provider
+from sales_assistant.infrastructure.llm.exceptions import (
+    LLMConfigurationError,
+    LLMGenerationError,
+)
 from sales_assistant.infrastructure.llm.groq_provider import (
     GroqProvider,
 )
 from sales_assistant.infrastructure.llm.schemas import (
     ChatMessage,
     LLMRequest,
-)
-from sales_assistant.infrastructure.llm.exceptions import (
-    LLMConfigurationError,
-    LLMGenerationError,
 )
 
 

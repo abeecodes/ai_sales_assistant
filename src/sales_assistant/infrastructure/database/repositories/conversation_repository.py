@@ -1,5 +1,5 @@
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -79,7 +79,7 @@ class ConversationRepository:
         conversation.status = status
 
         if status in {"completed", "handed_off", "archived"}:
-            conversation.ended_at = datetime.now(timezone.utc)
+            conversation.ended_at = datetime.now(UTC)
         elif status == "active":
             conversation.ended_at = None
 
@@ -125,7 +125,7 @@ class ConversationRepository:
         if conversation is None:
             return None
 
-        conversation.last_message_at = datetime.now(timezone.utc)
+        conversation.last_message_at = datetime.now(UTC)
 
         await self.session.flush()
         return conversation

@@ -1,22 +1,22 @@
 
-from collections.abc import AsyncGenerator
 
-import pytest_asyncio
-from sqlalchemy import select, func
-from sqlalchemy.engine import URL
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 import hashlib
 
-from sales_assistant.infrastructure.database.models.source import (
-    WebsiteSource,
-    WebsitePage,
-    Document,
-    DocumentVersion,
-)
+import pytest_asyncio
+from sqlalchemy import func, select
+from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
 # Import the models package so every model is registered with Base.metadata.
 import sales_assistant.infrastructure.database.models  # noqa: F401
 from sales_assistant.core.config import settings
 from sales_assistant.infrastructure.database.base import Base
+from sales_assistant.infrastructure.database.models.source import (
+    Document,
+    DocumentVersion,
+    WebsitePage,
+    WebsiteSource,
+)
 
 TEST_DATABASE_NAME = "dubai_sales_assistant_test"
 

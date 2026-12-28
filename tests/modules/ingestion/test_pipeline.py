@@ -1,8 +1,6 @@
 
 import pytest
-
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from sales_assistant.infrastructure.database.models.source import (
     Document,
@@ -13,7 +11,6 @@ from sales_assistant.infrastructure.database.models.source import (
 from sales_assistant.modules.ingestion.pipeline import (
     IngestionPipeline,
 )
-
 
 SAMPLE_HTML = """
 <html>

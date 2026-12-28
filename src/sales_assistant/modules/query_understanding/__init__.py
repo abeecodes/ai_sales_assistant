@@ -4,7 +4,6 @@ from sales_assistant.modules.query_understanding.schemas import (
     QueryUnderstandingRequest,
     QueryUnderstandingResponse,
 )
-
 from sales_assistant.modules.query_understanding.service import (
     QueryUnderstandingService,
 )

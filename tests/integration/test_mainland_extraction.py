@@ -1,11 +1,10 @@
 
-import asyncio
 
 import pytest
 
+from sales_assistant.core.config import settings
 from sales_assistant.infrastructure.scraping.client import WebsiteClient
 from sales_assistant.infrastructure.scraping.html_parser import parse_html
-from sales_assistant.core.config import settings
 
 
 @pytest.mark.asyncio

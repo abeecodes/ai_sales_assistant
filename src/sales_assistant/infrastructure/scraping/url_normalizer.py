@@ -1,12 +1,11 @@
 
 from urllib.parse import (
+    parse_qsl,
+    urlencode,
     urljoin,
     urlsplit,
     urlunsplit,
-    parse_qsl,
-    urlencode,
 )
-
 
 TRACKING_PARAMETERS = {
     "fbclid",

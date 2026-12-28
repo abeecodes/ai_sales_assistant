@@ -6,8 +6,8 @@ import pytest
 
 from sales_assistant.modules.retrieval.schemas import (
     RetrievalRequest,
-    RetrievedChunk,
     RetrievalResponse,
+    RetrievedChunk,
 )
 from sales_assistant.modules.retrieval.service import RetrievalService
 

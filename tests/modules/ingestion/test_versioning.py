@@ -1,5 +1,4 @@
 
-from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select

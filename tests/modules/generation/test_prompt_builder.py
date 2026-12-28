@@ -6,7 +6,6 @@ import pytest
 from sales_assistant.modules.generation.prompt_builder import (
     PromptBuilder,
 )
-
 from sales_assistant.modules.retrieval.schemas import (
     AssembledContext,
     ContextBlock,
