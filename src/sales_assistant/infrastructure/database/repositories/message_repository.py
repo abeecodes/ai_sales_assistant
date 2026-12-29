@@ -1,4 +1,3 @@
-
 from typing import Any
 from uuid import UUID
 
@@ -38,9 +37,7 @@ class MessageRepository:
         message_id: UUID,
     ) -> ConversationMessage | None:
         result = await self.session.execute(
-            select(ConversationMessage).where(
-                ConversationMessage.id == message_id
-            )
+            select(ConversationMessage).where(ConversationMessage.id == message_id)
         )
         return result.scalar_one_or_none()
 
@@ -51,9 +48,7 @@ class MessageRepository:
     ) -> list[ConversationMessage]:
         statement = (
             select(ConversationMessage)
-            .where(
-                ConversationMessage.conversation_id == conversation_id
-            )
+            .where(ConversationMessage.conversation_id == conversation_id)
             .order_by(ConversationMessage.created_at.asc())
         )
 
@@ -62,9 +57,7 @@ class MessageRepository:
             # in chronological order.
             statement = (
                 select(ConversationMessage)
-                .where(
-                    ConversationMessage.conversation_id == conversation_id
-                )
+                .where(ConversationMessage.conversation_id == conversation_id)
                 .order_by(ConversationMessage.created_at.desc())
                 .limit(limit)
             )
@@ -82,9 +75,7 @@ class MessageRepository:
     ) -> ConversationMessage | None:
         result = await self.session.execute(
             select(ConversationMessage)
-            .where(
-                ConversationMessage.conversation_id == conversation_id
-            )
+            .where(ConversationMessage.conversation_id == conversation_id)
             .order_by(ConversationMessage.created_at.desc())
             .limit(1)
         )

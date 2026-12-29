@@ -18,6 +18,15 @@ from sales_assistant.infrastructure.database.repositories.qualification_history_
     QualificationHistoryRepository,
 )
 from sales_assistant.infrastructure.llm.schemas import ChatMessage
+from sales_assistant.modules.conversation.customer_information_extractor import (
+    CustomerInformationExtractor,
+)
+from sales_assistant.modules.conversation.customer_information_service import (
+    CustomerInformationService,
+)
+from sales_assistant.modules.conversation.lead_management_service import (
+    LeadManagementService,
+)
 from sales_assistant.modules.conversation.memory_schemas import (
     ConversationMemory,
     MemoryMessage,
@@ -85,6 +94,8 @@ class ConversationService:
         qualification_extractor: QualificationExtractor | None = None,
         generation_service: GenerationService | None = None,
         history_limit: int = 20,
+        customer_information_extractor: CustomerInformationExtractor | None = None,
+        customer_information_service: CustomerInformationService | None = None,
     ) -> None:
 
         if history_limit < 1:
@@ -102,8 +113,20 @@ class ConversationService:
         self._owns_generation_service = generation_service is None
 
         self.qualification_extractor = qualification_extractor or QualificationExtractor()
+        self._owns_customer_information_extractor = (
+            customer_information_extractor is None
+        )
+
+        self.customer_information_extractor = (
+            customer_information_extractor or CustomerInformationExtractor()
+        )
+
+        self.customer_information_service = (
+            customer_information_service or CustomerInformationService(session)
+        )
         self.qualification_resolver = QualificationResolver()
         self.generation_service = generation_service or GenerationService(session=session)
+        self.lead_management_service = LeadManagementService(session)
         try:
             self.redis_repository: RedisConversationRepository | None = RedisConversationRepository(
                 redis_client.get_client()
@@ -394,6 +417,32 @@ class ConversationService:
             )
 
             # --------------------------------------------------
+            # 4. Extract and persist customer information
+            # --------------------------------------------------
+
+            extracted_customer_information = (
+                await self.customer_information_extractor.extract(
+                    latest_message=request.message,
+                    history=history,
+                )
+            )
+
+            if extracted_customer_information:
+                customer = await self.customer_information_service.process_information(
+                    conversation_id=conversation_id,
+                    information=extracted_customer_information,
+                    source="conversation_extraction",
+                )
+
+                if customer is not None:
+                    logger.info(
+                        "Customer information processed. "
+                        "conversation_id=%s customer_id=%s extracted_fields=%s",
+                        conversation_id,
+                        customer.id,
+                        len(extracted_customer_information),
+                    )
+            # --------------------------------------------------
             # 4. Extract qualification information
             # --------------------------------------------------
 
@@ -470,6 +519,13 @@ class ConversationService:
                 updated_qualifications.append(qualification)
 
             # Commit qualification updates and audit records together.
+            await self.session.commit()
+            # Synchronise business qualifications to the lead
+
+            await self.lead_management_service.sync_conversation_qualifications(
+                conversation_id
+            )
+
             await self.session.commit()
 
             # Update Redis only after successful database commit.
@@ -653,3 +709,5 @@ class ConversationService:
 
         if self._owns_generation_service:
             await self.generation_service.close()
+        if self._owns_customer_information_extractor:
+            await self.customer_information_extractor.close()

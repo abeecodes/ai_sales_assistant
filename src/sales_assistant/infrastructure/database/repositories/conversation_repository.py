@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -37,9 +36,7 @@ class ConversationRepository:
         conversation_id: UUID,
     ) -> Conversation | None:
         result = await self.session.execute(
-            select(Conversation).where(
-                Conversation.id == conversation_id
-            )
+            select(Conversation).where(Conversation.id == conversation_id)
         )
         return result.scalar_one_or_none()
 
@@ -60,9 +57,7 @@ class ConversationRepository:
         limit: int = 20,
     ) -> list[Conversation]:
         result = await self.session.execute(
-            select(Conversation)
-            .order_by(Conversation.updated_at.desc())
-            .limit(limit)
+            select(Conversation).order_by(Conversation.updated_at.desc()).limit(limit)
         )
         return list(result.scalars().all())
 

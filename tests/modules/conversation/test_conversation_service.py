@@ -38,6 +38,27 @@ class MockQualificationExtractor:
     async def close(self):
         pass
 
+class MockCustomerInformationExtractor:
+    def __init__(self, information=None, should_fail=False):
+        self.information = information or []
+        self.should_fail = should_fail
+        self.last_message = None
+        self.last_history = None
+        self.extract_calls = 0
+
+    async def extract(self, latest_message, history=None):
+        self.extract_calls += 1
+        self.last_message = latest_message
+        self.last_history = history
+
+        if self.should_fail:
+            raise RuntimeError("Mock customer information extraction failure")
+
+        return self.information
+
+    async def close(self):
+        pass
+
 
 class MockGenerationService:
     def __init__(self, answer="Mock business setup answer"):
@@ -116,11 +137,12 @@ class MockRedisConversationRepository:
 
 @pytest.mark.asyncio
 async def test_start_conversation(db_session):
-
+    
     service = ConversationService(
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     state = await service.start_conversation(
@@ -159,6 +181,7 @@ async def test_process_customer_message(db_session):
         session=db_session,
         qualification_extractor=extractor,
         generation_service=generator,
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     result = await service.process_message(
@@ -195,6 +218,7 @@ async def test_resume_existing_conversation(db_session):
         session=db_session,
         qualification_extractor=extractor,
         generation_service=generator,
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -229,6 +253,7 @@ async def test_preserve_confirmed_qualification(db_session):
         session=db_session,
         qualification_extractor=extractor,
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -270,6 +295,7 @@ async def test_get_conversation_history(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -297,6 +323,7 @@ async def test_get_nonexistent_conversation(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     with pytest.raises(ValueError, match="Conversation not found"):
@@ -310,6 +337,7 @@ async def test_reject_inactive_conversation(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -342,6 +370,7 @@ async def test_customer_message_survives_extraction_failure(db_session):
         session=db_session,
         qualification_extractor=extractor,
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     with pytest.raises(
@@ -377,6 +406,7 @@ async def test_generation_failure_preserves_customer_message(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=generator,
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     with pytest.raises(
@@ -406,6 +436,7 @@ async def test_redis_memory_created_on_start(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository()
@@ -427,6 +458,7 @@ async def test_redis_cache_hit(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository()
@@ -453,6 +485,7 @@ async def test_redis_cache_miss_hydrates_from_database(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository()
@@ -481,6 +514,7 @@ async def test_stale_qualification_cache_is_refreshed(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository()
@@ -517,6 +551,7 @@ async def test_redis_failure_does_not_break_message_processing(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository(should_fail=True)
@@ -545,6 +580,7 @@ async def test_redis_memory_contains_both_messages(db_session):
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     redis_mock = MockRedisConversationRepository()
@@ -586,6 +622,7 @@ async def test_service_ignores_unapproved_qualification_correction(db_session):
             ]
         ),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     conversation = await service.start_conversation()
@@ -635,6 +672,7 @@ async def test_service_accepts_explicit_qualification_correction(db_session):
             ]
         ),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     conversation = await service.start_conversation()
@@ -683,6 +721,7 @@ async def test_new_qualification_creates_audit_record(db_session):
         session=db_session,
         qualification_extractor=extractor,
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     result = await service.process_message(
@@ -723,6 +762,7 @@ async def test_explicit_correction_creates_audit_record(db_session):
             ]
         ),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -776,6 +816,7 @@ async def test_rejected_correction_does_not_create_audit_record(db_session):
             ]
         ),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -827,6 +868,7 @@ async def test_unchanged_qualification_does_not_create_duplicate_audit(
         session=db_session,
         qualification_extractor=MockQualificationExtractor(qualifications=[qualification]),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()
@@ -874,6 +916,7 @@ async def test_audit_failure_rolls_back_qualification_update(db_session, monkeyp
             ]
         ),
         generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
     )
 
     initial = await service.start_conversation()

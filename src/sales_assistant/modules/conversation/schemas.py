@@ -6,6 +6,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+CustomerInformationField = Literal[
+    "full_name",
+    "company_name",
+    "preferred_contact_method",
+    "email",
+    "phone",
+]
+
 ConversationStatus = Literal[
     "active",
     "completed",
@@ -34,6 +42,13 @@ QualificationTopic = Literal[
     "incorporation_location",
     "expected_start_timeline",
 ]
+
+
+class CustomerInformationData(BaseModel):
+    field_name: CustomerInformationField
+    value: str = Field(min_length=1, max_length=255)
+    confidence_score: float = Field(default=1.0, ge=0.0, le=1.0)
+    is_correction: bool = False
 
 
 class ConversationCreateRequest(BaseModel):

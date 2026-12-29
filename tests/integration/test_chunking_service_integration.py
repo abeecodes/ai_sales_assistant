@@ -247,7 +247,7 @@ async def test_profile_change_creates_new_chunk_set(
     )
 
     first_result = await first_service.process_document_version(version_id)
-    first_sets = await load_chunk_sets(session_factory, version_id)
+    await load_chunk_sets(session_factory, version_id)
 
     second_service, _ = create_service(
         session_factory,

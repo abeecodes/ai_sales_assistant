@@ -1,16 +1,16 @@
 
 import logging
-from collections.abc import Callable
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.exc import SQLAlchemyError
 
+from apps.api.dependencies import get_conversation_service
 from sales_assistant.infrastructure.llm.exceptions import (
     LLMConfigurationError,
     LLMGenerationError,
     LLMProviderError,
 )
-
 from sales_assistant.modules.conversation.schemas import (
     ConversationCreateRequest,
     ConversationHistoryResponse,
@@ -18,11 +18,7 @@ from sales_assistant.modules.conversation.schemas import (
     ConversationResponse,
     ConversationStateResponse,
 )
-
 from sales_assistant.modules.conversation.service import ConversationService
-
-from apps.api.dependencies import get_conversation_service
-
 
 logger = logging.getLogger(__name__)
 
@@ -144,57 +140,28 @@ async def send_message(
     response_model=ConversationStateResponse,
 )
 async def get_conversation(
-    conversation_id: str,
+    conversation_id: UUID,
     service: ConversationService = Depends(get_conversation_service),
 ) -> ConversationStateResponse:
-    """
-    Retrieve the current conversation qualification state.
-    """
-
-    from uuid import UUID
-
     try:
-        parsed_id = UUID(conversation_id)
-        return await service.get_conversation(parsed_id)
-
-    except ValueError as exc:
-        handle_api_exception(exc)
+        return await service.get_conversation(conversation_id)
 
     except Exception as exc:
         handle_api_exception(exc)
-
 
 @router.get(
     "/{conversation_id}/history",
     response_model=ConversationHistoryResponse,
 )
 async def get_conversation_history(
-    conversation_id: str,
-    limit: int | None = None,
+    conversation_id: UUID,
+    limit: int | None = Query(default=None, ge=1),
     service: ConversationService = Depends(get_conversation_service),
 ) -> ConversationHistoryResponse:
-    """
-    Retrieve conversation messages and qualification history.
-    """
-
-    from uuid import UUID
-
-    if limit is not None and limit < 1:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Limit must be greater than zero.",
-        )
-
     try:
-        parsed_id = UUID(conversation_id)
-
         return await service.get_history(
-            conversation_id=parsed_id,
+            conversation_id=conversation_id,
             limit=limit,
         )
-
-    except ValueError as exc:
-        handle_api_exception(exc)
-
     except Exception as exc:
         handle_api_exception(exc)

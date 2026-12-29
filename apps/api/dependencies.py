@@ -10,7 +10,7 @@ from sales_assistant.modules.conversation.service import ConversationService
 
 async def get_conversation_service(
     session: AsyncSession = Depends(get_db_session),
-) -> AsyncGenerator[ConversationService, None]:
+) -> AsyncGenerator[ConversationService]:
     """
     Provide a conversation service for one API request.
 

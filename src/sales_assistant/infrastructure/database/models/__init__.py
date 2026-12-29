@@ -33,6 +33,7 @@ from sales_assistant.infrastructure.database.models.lead_qualification import (
     LeadQualification,
     LeadQualificationHistory,
 )
+from sales_assistant.infrastructure.database.models.meeting import Meeting
 from sales_assistant.infrastructure.database.models.source import (
     Document,
     DocumentVersion,
@@ -67,4 +68,5 @@ __all__ = [
     "LeadQualification",
     "LeadQualificationHistory",
     "CustomerInformationHistory",
+    "Meeting",
 ]

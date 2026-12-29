@@ -11,6 +11,8 @@ from apps.api.lifespan import lifespan
 from apps.api.routers.conversation import (
     router as conversation_router,
 )
+from apps.api.routers.crm import router as crm_router
+from apps.api.routers.meeting import router as meeting_router
 from sales_assistant.infrastructure.database.session import (
     get_db_session,
 )
@@ -35,6 +37,8 @@ app = FastAPI(
 )
 
 app.include_router(conversation_router)
+app.include_router(crm_router)
+app.include_router(meeting_router)
 
 
 @app.get("/health")
