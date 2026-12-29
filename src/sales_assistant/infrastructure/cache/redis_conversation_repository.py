@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import logging
@@ -40,36 +39,35 @@ class RedisConversationRepository:
 
     def __init__(self, redis: Redis) -> None:
         self.redis = redis
+
         self.ttl_seconds = settings.redis_conversation_ttl_seconds
         self.history_limit = settings.redis_history_limit
+        self.max_retries = 5
+
+        if self.ttl_seconds < 1:
+            raise ValueError("Redis conversation TTL must be at least 1 second.")
+
+        if self.history_limit < 1:
+            raise ValueError("Redis history limit must be at least 1.")
+
         self.key_prefix = "conversation:memory"
 
     def _get_key(self, conversation_id: UUID) -> str:
         return f"{self.key_prefix}:{conversation_id}"
 
     @staticmethod
-    def _recalculate_topics(
-        memory: ConversationMemory,
-    ) -> None:
-        """
-        Recalculate missing topics, completed topics and progress.
-        """
+    def _recalculate_topics(memory: ConversationMemory) -> None:
+        """Recalculate qualification progress from qualification records."""
 
-        qualification_map = {
-            item.topic: item
-            for item in memory.qualifications
-        }
+        qualification_map = {item.topic: item for item in memory.qualifications}
 
-        completed_topics = []
-        missing_topics = []
+        completed_topics: list[MemoryQualificationTopic] = []
+        missing_topics: list[MemoryQualificationTopic] = []
 
         for topic in QUALIFICATION_TOPICS:
             qualification = qualification_map.get(topic)
 
-            if (
-                qualification is not None
-                and qualification.status in ("provided", "confirmed")
-            ):
+            if qualification is not None and qualification.status in ("provided", "confirmed"):
                 completed_topics.append(topic)
             else:
                 missing_topics.append(topic)
@@ -89,7 +87,10 @@ class RedisConversationRepository:
         status: str = "active",
     ) -> ConversationMemory:
         """
-        Initialise and cache a new conversation.
+        Initialise conversation memory.
+
+        SET NX prevents a concurrent creation from overwriting
+        an existing conversation's cached memory.
         """
 
         memory = ConversationMemory(
@@ -100,16 +101,41 @@ class RedisConversationRepository:
 
         self._recalculate_topics(memory)
 
-        await self.save_memory(memory)
+        key = self._get_key(conversation_id)
 
-        return memory
+        created = await self.redis.set(
+            key,
+            memory.model_dump_json(),
+            ex=self.ttl_seconds,
+            nx=True,
+        )
+
+        if created:
+            logger.debug(
+                "Conversation memory created. conversation_id=%s",
+                conversation_id,
+            )
+            return memory
+
+        existing_memory = await self.get_memory(conversation_id)
+
+        if existing_memory is None:
+            raise RuntimeError("Conversation memory disappeared during creation.")
+
+        return existing_memory
 
     async def save_memory(
         self,
         memory: ConversationMemory,
     ) -> None:
         """
-        Save the complete conversation memory and refresh its TTL.
+        Save a complete memory snapshot and refresh its TTL.
+
+        This is an intentional full replacement operation, used
+        when rebuilding memory from the PostgreSQL source of truth.
+
+        Callers should avoid using this with an old snapshot while
+        concurrent requests are modifying the same conversation.
         """
 
         memory.trim_history(self.history_limit)
@@ -129,16 +155,82 @@ class RedisConversationRepository:
             "Conversation memory saved. conversation_id=%s",
             memory.conversation_id,
         )
+    async def save_memory_if_absent(
+        self,
+        memory: ConversationMemory,
+    ) -> bool:
+        """
+        Create conversation memory only if the Redis key does not exist.
+
+        Prevents a PostgreSQL hydration snapshot from overwriting
+        memory that another request has already created.
+        """
+        key = self._get_key(memory.conversation_id)
+
+        payload = memory.model_dump_json()
+
+        created = await self.redis.set(
+            key,
+            payload,
+            ex=self.ttl_seconds,
+            nx=True,
+        )
+
+        return bool(created)
+
+    async def replace_memory_if_unchanged(
+        self,
+        conversation_id: UUID,
+        expected_memory: ConversationMemory,
+        replacement_memory: ConversationMemory,
+    ) -> bool:
+        """
+        Atomically replace cached memory only if it has not changed
+        since the caller originally read it.
+        """
+        key = self._get_key(conversation_id)
+
+        expected_payload = expected_memory.model_dump_json()
+        replacement_payload = replacement_memory.model_dump_json()
+
+        for _ in range(self.max_retries):
+            async with self.redis.pipeline() as pipeline:
+                try:
+                    await pipeline.watch(key)
+
+                    current_payload = await pipeline.get(key)
+
+                    if current_payload is None:
+                        await pipeline.unwatch()
+                        return False
+
+                    if current_payload != expected_payload:
+                        await pipeline.unwatch()
+                        return False
+
+                    pipeline.multi()
+
+                    pipeline.set(
+                        key,
+                        replacement_payload,
+                        ex=self.ttl_seconds,
+                    )
+
+                    await pipeline.execute()
+                    return True
+
+                except WatchError:
+                    continue
+
+        raise RuntimeError(
+            f"Could not replace conversation memory after {self.max_retries} attempts."
+        )
 
     async def get_memory(
         self,
         conversation_id: UUID,
     ) -> ConversationMemory | None:
-        """
-        Retrieve cached conversation memory.
-
-        Returns None when the conversation is not cached.
-        """
+        """Retrieve cached memory. Return None when it does not exist."""
 
         key = self._get_key(conversation_id)
 
@@ -147,7 +239,19 @@ class RedisConversationRepository:
         if raw_memory is None:
             return None
 
-        return ConversationMemory.model_validate_json(raw_memory)
+        try:
+            return ConversationMemory.model_validate_json(raw_memory)
+
+        except Exception:
+            logger.exception(
+                "Invalid Redis conversation memory. conversation_id=%s",
+                conversation_id,
+            )
+
+            # Invalid cache data should not be reused.
+            await self.redis.delete(key)
+
+            return None
 
     async def _mutate_memory(
         self,
@@ -158,32 +262,26 @@ class RedisConversationRepository:
         """
         Atomically update cached memory using Redis WATCH/MULTI.
 
-        Prevents concurrent message or qualification updates
-        from silently overwriting one another.
+        Concurrent modifications cause a retry instead of silently
+        overwriting another request's update.
         """
+
+        if max_retries < 1:
+            raise ValueError("max_retries must be at least 1.")
 
         key = self._get_key(conversation_id)
 
         for attempt in range(max_retries):
-
-            async with self.redis.pipeline(
-                transaction=True
-            ) as pipeline:
-
+            async with self.redis.pipeline(transaction=True) as pipeline:
                 try:
                     await pipeline.watch(key)
 
                     raw_memory = await pipeline.get(key)
 
                     if raw_memory is None:
-                        raise ValueError(
-                            f"Conversation memory not found: "
-                            f"{conversation_id}"
-                        )
+                        raise ValueError(f"Conversation memory not found: {conversation_id}")
 
-                    memory = ConversationMemory.model_validate_json(
-                        raw_memory
-                    )
+                    memory = ConversationMemory.model_validate_json(raw_memory)
 
                     update(memory)
 
@@ -205,33 +303,28 @@ class RedisConversationRepository:
                     return memory
 
                 except WatchError:
-
                     if attempt == max_retries - 1:
                         logger.exception(
-                            "Redis conversation update failed after retries. "
-                            "conversation_id=%s",
+                            "Redis conversation update failed after retries. conversation_id=%s",
                             conversation_id,
                         )
                         raise
 
                     logger.debug(
-                        "Concurrent Redis update detected. Retrying %s/%s.",
+                        "Concurrent Redis update detected. Retrying %s/%s. conversation_id=%s",
                         attempt + 1,
                         max_retries,
+                        conversation_id,
                     )
 
-        raise RuntimeError(
-            "Unable to update conversation memory."
-        )
+        raise RuntimeError("Unable to update conversation memory.")
 
     async def append_message(
         self,
         conversation_id: UUID,
         message: MemoryMessage,
     ) -> ConversationMemory:
-        """
-        Append a message and retain only the latest N messages.
-        """
+        """Append a message and retain only the latest N messages."""
 
         def update(memory: ConversationMemory) -> None:
             memory.messages.append(message)
@@ -246,23 +339,20 @@ class RedisConversationRepository:
         conversation_id: UUID,
         qualification: MemoryQualification,
     ) -> ConversationMemory:
+        """
+        Insert or replace a qualification in cached memory.
+
+        Qualification correction and confirmation rules belong
+        to the application services, not the Redis repository.
+        """
 
         def update(memory: ConversationMemory) -> None:
             for index, existing in enumerate(memory.qualifications):
-
-                if existing.topic != qualification.topic:
-                    continue
-
-                if (
-                    existing.status == "confirmed"
-                    and qualification.status != "confirmed"
-                ):
+                if existing.topic == qualification.topic:
+                    memory.qualifications[index] = qualification.model_copy(
+                        update={"updated_at": datetime.now(UTC)}
+                    )
                     return
-
-                memory.qualifications[index] = qualification.model_copy(
-                    update={"updated_at": datetime.now(UTC)}
-                )
-                return
 
             memory.qualifications.append(qualification)
 
@@ -276,9 +366,7 @@ class RedisConversationRepository:
         conversation_id: UUID,
         current_stage: str,
     ) -> ConversationMemory:
-        """
-        Update the current conversation stage.
-        """
+        """Update the current conversation stage."""
 
         def update(memory: ConversationMemory) -> None:
             memory.current_stage = current_stage
@@ -293,9 +381,7 @@ class RedisConversationRepository:
         conversation_id: UUID,
         status: str,
     ) -> ConversationMemory:
-        """
-        Update the conversation status.
-        """
+        """Update the current conversation status."""
 
         def update(memory: ConversationMemory) -> None:
             memory.status = status
@@ -309,9 +395,7 @@ class RedisConversationRepository:
         self,
         conversation_id: UUID,
     ) -> bool:
-        """
-        Refresh cache expiry without changing conversation contents.
-        """
+        """Refresh cache expiry without changing conversation contents."""
 
         key = self._get_key(conversation_id)
 
@@ -326,11 +410,7 @@ class RedisConversationRepository:
         self,
         conversation_id: UUID,
     ) -> bool:
-        """
-        Delete cached memory.
-
-        This does not delete the permanent PostgreSQL conversation.
-        """
+        """Delete cached memory without deleting the PostgreSQL conversation."""
 
         key = self._get_key(conversation_id)
 

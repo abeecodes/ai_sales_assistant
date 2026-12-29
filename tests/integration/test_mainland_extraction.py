@@ -1,5 +1,3 @@
-
-
 import pytest
 
 from sales_assistant.core.config import settings

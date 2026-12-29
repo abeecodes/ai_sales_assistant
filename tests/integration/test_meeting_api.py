@@ -1,14 +1,14 @@
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from apps.api.main import app
 from httpx import ASGITransport, AsyncClient
 
-from apps.api.main import app
-from sales_assistant.infrastructure.database.session import get_db_session
 from sales_assistant.infrastructure.database.models.conversation import Conversation
 from sales_assistant.infrastructure.database.models.customer import Customer
 from sales_assistant.infrastructure.database.models.lead import Lead
+from sales_assistant.infrastructure.database.session import get_db_session
+
 
 @pytest.fixture
 async def api_client(db_session):

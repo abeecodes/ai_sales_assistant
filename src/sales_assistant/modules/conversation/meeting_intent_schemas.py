@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from typing import Literal
@@ -51,24 +50,18 @@ class MeetingIntentData(BaseModel):
 
     is_correction: bool = False
 
-    
     @model_validator(mode="after")
     def validate_meeting_details(self):
         if self.preferred_datetime is not None:
             self.preferred_datetime = self.preferred_datetime.strip()
 
             if not self.preferred_datetime:
-                raise ValueError(
-                    "Preferred meeting datetime cannot be empty."
-                )
+                raise ValueError("Preferred meeting datetime cannot be empty.")
 
         if self.timezone_name is not None:
             self.timezone_name = self.timezone_name.strip()
 
             if not self.timezone_name:
-                raise ValueError(
-                    "Timezone name cannot be empty."
-                )
+                raise ValueError("Timezone name cannot be empty.")
 
         return self
-

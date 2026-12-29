@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -29,9 +28,7 @@ class Meeting(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN "
-            "('requested', 'confirmed', 'rescheduled', "
-            "'completed', 'cancelled')",
+            "status IN ('requested', 'confirmed', 'rescheduled', 'completed', 'cancelled')",
             name="valid_status",
         ),
         CheckConstraint(

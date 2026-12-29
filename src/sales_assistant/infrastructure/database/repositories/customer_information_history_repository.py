@@ -1,4 +1,3 @@
-
 from typing import Any
 from uuid import UUID
 
@@ -44,9 +43,7 @@ class CustomerInformationHistoryRepository:
             raise ValueError("confidence_score must be between 0 and 1")
 
         if field_name in {"email", "phone"} and contact_id is None:
-            raise ValueError(
-                f"contact_id is required for {field_name} history."
-            )
+            raise ValueError(f"contact_id is required for {field_name} history.")
 
         history = CustomerInformationHistory(
             customer_id=customer_id,
@@ -69,9 +66,7 @@ class CustomerInformationHistoryRepository:
         history_id: UUID,
     ) -> CustomerInformationHistory | None:
         result = await self.session.execute(
-            select(CustomerInformationHistory).where(
-                CustomerInformationHistory.id == history_id
-            )
+            select(CustomerInformationHistory).where(CustomerInformationHistory.id == history_id)
         )
 
         return result.scalar_one_or_none()
@@ -83,9 +78,7 @@ class CustomerInformationHistoryRepository:
     ) -> list[CustomerInformationHistory]:
         statement = (
             select(CustomerInformationHistory)
-            .where(
-                CustomerInformationHistory.customer_id == customer_id
-            )
+            .where(CustomerInformationHistory.customer_id == customer_id)
             .order_by(
                 CustomerInformationHistory.created_at.asc(),
                 CustomerInformationHistory.id.asc(),
@@ -99,9 +92,7 @@ class CustomerInformationHistoryRepository:
             # Retrieve the latest records, then return chronologically.
             statement = (
                 select(CustomerInformationHistory)
-                .where(
-                    CustomerInformationHistory.customer_id == customer_id
-                )
+                .where(CustomerInformationHistory.customer_id == customer_id)
                 .order_by(
                     CustomerInformationHistory.created_at.desc(),
                     CustomerInformationHistory.id.desc(),
@@ -122,9 +113,7 @@ class CustomerInformationHistoryRepository:
     ) -> list[CustomerInformationHistory]:
         statement = (
             select(CustomerInformationHistory)
-            .where(
-                CustomerInformationHistory.contact_id == contact_id
-            )
+            .where(CustomerInformationHistory.contact_id == contact_id)
             .order_by(
                 CustomerInformationHistory.created_at.asc(),
                 CustomerInformationHistory.id.asc(),
@@ -178,6 +167,4 @@ class CustomerInformationHistoryRepository:
     @staticmethod
     def _validate_field_name(field_name: str) -> None:
         if field_name not in CUSTOMER_INFORMATION_FIELDS:
-            raise ValueError(
-                f"Unsupported customer information field: {field_name}"
-            )
+            raise ValueError(f"Unsupported customer information field: {field_name}")

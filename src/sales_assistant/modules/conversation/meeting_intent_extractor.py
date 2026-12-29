@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -189,14 +188,10 @@ class MeetingIntentExtractor:
             result = json.loads(content)
 
         except json.JSONDecodeError as exc:
-            raise ValueError(
-                "Meeting intent extractor returned invalid JSON."
-            ) from exc
+            raise ValueError("Meeting intent extractor returned invalid JSON.") from exc
 
         if not isinstance(result, dict):
-            raise ValueError(
-                "Meeting intent response must be a JSON object."
-            )
+            raise ValueError("Meeting intent response must be a JSON object.")
 
         return result
 
@@ -209,19 +204,13 @@ class MeetingIntentExtractor:
         """
 
         if information.meeting_method is not None:
-            information.meeting_method = (
-                information.meeting_method.strip().lower()
-            )
+            information.meeting_method = information.meeting_method.strip().lower()
 
         if information.preferred_datetime is not None:
-            information.preferred_datetime = (
-                information.preferred_datetime.strip()
-            )
+            information.preferred_datetime = information.preferred_datetime.strip()
 
         if information.timezone_name is not None:
-            information.timezone_name = (
-                information.timezone_name.strip()
-            )
+            information.timezone_name = information.timezone_name.strip()
 
         return information
 
@@ -234,9 +223,7 @@ class MeetingIntentExtractor:
         latest_message = latest_message.strip()
 
         if not latest_message:
-            raise ValueError(
-                "Latest message cannot be empty."
-            )
+            raise ValueError("Latest message cannot be empty.")
 
         messages = [
             ChatMessage(
@@ -266,15 +253,10 @@ class MeetingIntentExtractor:
         payload = self._extract_json(response.content)
 
         try:
-            information = MeetingIntentData.model_validate(
-                payload
-            )
+            information = MeetingIntentData.model_validate(payload)
 
         except ValidationError as exc:
-            raise ValueError(
-                "Invalid meeting intent returned by LLM: "
-                f"{exc}"
-            ) from exc
+            raise ValueError(f"Invalid meeting intent returned by LLM: {exc}") from exc
 
         return self._validate_information(information)
 

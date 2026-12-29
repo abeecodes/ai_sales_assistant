@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock
 
 import pytest
@@ -15,9 +14,7 @@ async def api_client():
     async def override_get_db_session():
         yield object()
 
-    main.app.dependency_overrides[get_db_session] = (
-        override_get_db_session
-    )
+    main.app.dependency_overrides[get_db_session] = override_get_db_session
 
     transport = ASGITransport(app=main.app)
 
@@ -70,9 +67,7 @@ async def test_chat_endpoint_success(api_client, monkeypatch):
 
     response = await api_client.post(
         "/api/chat",
-        json={
-            "query": "How do I register a company in Dubai?"
-        },
+        json={"query": "How do I register a company in Dubai?"},
     )
 
     assert response.status_code == 200
@@ -93,9 +88,7 @@ async def test_chat_endpoint_rejects_empty_query(api_client):
 
     response = await api_client.post(
         "/api/chat",
-        json={
-            "query": ""
-        },
+        json={"query": ""},
     )
 
     assert response.status_code == 422

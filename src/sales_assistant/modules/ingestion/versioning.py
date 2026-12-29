@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,14 +38,10 @@ async def save_document_version(
 ) -> VersioningResult:
 
     if not 200 <= http_status < 300:
-        raise ValueError(
-            f"Cannot version unsuccessful HTTP response: {http_status}"
-        )
+        raise ValueError(f"Cannot version unsuccessful HTTP response: {http_status}")
 
     if len(content_hash) != 64:
-        raise ValueError(
-            "content_hash must be a SHA-256 hexadecimal hash"
-        )
+        raise ValueError("content_hash must be a SHA-256 hexadecimal hash")
 
     if not cleaned_content.strip():
         raise ValueError("cleaned_content cannot be empty")
@@ -54,12 +49,9 @@ async def save_document_version(
     metadata = extraction_metadata or {}
 
     async with session.begin():
-
         # Lock page to serialize ingestion attempts.
         page_result = await session.execute(
-            select(WebsitePage)
-            .where(WebsitePage.id == page_id)
-            .with_for_update()
+            select(WebsitePage).where(WebsitePage.id == page_id).with_for_update()
         )
 
         page = page_result.scalar_one_or_none()
@@ -107,14 +99,8 @@ async def save_document_version(
         # Content unchanged: update metadata if necessary.
         # --------------------------------------------------
 
-        if (
-            latest_version is not None
-            and latest_version.content_hash == content_hash
-        ):
-
-            existing_metadata = (
-                latest_version.extraction_metadata or {}
-            )
+        if latest_version is not None and latest_version.content_hash == content_hash:
+            existing_metadata = latest_version.extraction_metadata or {}
 
             metadata_changed = existing_metadata != metadata
 
@@ -139,11 +125,7 @@ async def save_document_version(
         # Content changed: create a new document version.
         # --------------------------------------------------
 
-        next_version_number = (
-            latest_version.version_number + 1
-            if latest_version is not None
-            else 1
-        )
+        next_version_number = latest_version.version_number + 1 if latest_version is not None else 1
 
         new_version = DocumentVersion(
             document_id=document.id,

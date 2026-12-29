@@ -1,4 +1,3 @@
-
 from abc import ABC, abstractmethod
 
 from sales_assistant.infrastructure.llm.schemas import (

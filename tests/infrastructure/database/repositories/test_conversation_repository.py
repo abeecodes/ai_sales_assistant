@@ -1,4 +1,3 @@
-
 import pytest
 
 from sales_assistant.infrastructure.database.repositories import (

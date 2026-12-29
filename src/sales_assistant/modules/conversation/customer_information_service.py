@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import logging
@@ -37,16 +36,13 @@ class CustomerInformationService:
         self.history_repository = CustomerInformationHistoryRepository(session)
         self.conversation_repository = ConversationRepository(session)
 
-
     async def process_information(
         self,
         conversation_id: UUID,
         information: list[CustomerInformationData],
         source: str = "conversation_extraction",
     ) -> Customer | None:
-        conversation = await self.conversation_repository.get_by_id(
-            conversation_id
-        )
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
 
         if conversation is None:
             raise ValueError("Conversation not found.")
@@ -54,11 +50,8 @@ class CustomerInformationService:
         eligible_information = [
             item
             for item in information
-            if item.confidence_score >= (
-                self.MIN_CORRECTION_CONFIDENCE
-                if item.is_correction
-                else self.MIN_CONFIDENCE
-            )
+            if item.confidence_score
+            >= (self.MIN_CORRECTION_CONFIDENCE if item.is_correction else self.MIN_CONFIDENCE)
         ]
 
         if not eligible_information:
@@ -112,14 +105,10 @@ class CustomerInformationService:
         """
 
         if conversation.customer_id is not None:
-            customer = await self.customer_repository.get_by_id(
-                conversation.customer_id
-            )
+            customer = await self.customer_repository.get_by_id(conversation.customer_id)
 
             if customer is None:
-                raise ValueError(
-                    "Conversation references a customer that does not exist."
-                )
+                raise ValueError("Conversation references a customer that does not exist.")
 
             return customer
 
@@ -134,9 +123,7 @@ class CustomerInformationService:
                 contact_value=item.value,
             )
 
-            candidate_customer_ids.update(
-                contact.customer_id for contact in matches
-            )
+            candidate_customer_ids.update(contact.customer_id for contact in matches)
 
         if len(candidate_customer_ids) > 1:
             raise ValueError(
@@ -171,9 +158,7 @@ class CustomerInformationService:
         }
 
         if field_name not in allowed_fields:
-            raise ValueError(
-                f"Unsupported customer profile field: {field_name}"
-            )
+            raise ValueError(f"Unsupported customer profile field: {field_name}")
 
         previous_value = getattr(customer, field_name)
 
@@ -183,8 +168,7 @@ class CustomerInformationService:
         # Never overwrite existing information without an explicit correction.
         if previous_value is not None and not is_correction:
             logger.info(
-                "Preserving existing customer information. "
-                "customer_id=%s field=%s",
+                "Preserving existing customer information. customer_id=%s field=%s",
                 customer.id,
                 field_name,
             )
@@ -219,11 +203,9 @@ class CustomerInformationService:
 
         contact_type = field_name
 
-        normalized_value = (
-            self.contact_repository.normalize_contact_value(
-                contact_type,
-                new_value,
-            )
+        normalized_value = self.contact_repository.normalize_contact_value(
+            contact_type,
+            new_value,
         )
 
         contacts = await self.contact_repository.get_by_customer(
@@ -232,11 +214,7 @@ class CustomerInformationService:
         )
 
         existing_contact = next(
-            (
-                contact
-                for contact in contacts
-                if contact.normalized_value == normalized_value
-            ),
+            (contact for contact in contacts if contact.normalized_value == normalized_value),
             None,
         )
 
@@ -264,9 +242,7 @@ class CustomerInformationService:
                 contact_id=existing_contact.id,
                 field_name=field_name,
                 previous_value=(
-                    previous_primary.contact_value
-                    if previous_primary is not None
-                    else None
+                    previous_primary.contact_value if previous_primary is not None else None
                 ),
                 new_value=existing_contact.contact_value,
                 source=source,
@@ -293,9 +269,7 @@ class CustomerInformationService:
             contact_id=contact.id,
             field_name=field_name,
             previous_value=(
-                previous_primary.contact_value
-                if previous_primary is not None
-                else None
+                previous_primary.contact_value if previous_primary is not None else None
             ),
             new_value=contact.contact_value,
             source=source,

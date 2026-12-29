@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -50,9 +49,7 @@ async def test_complete_customer_to_meeting_journey(db_session):
     # 2. Persist customer information
     # --------------------------------------------------
 
-    customer_information_service = CustomerInformationService(
-        db_session
-    )
+    customer_information_service = CustomerInformationService(db_session)
 
     information = [
         CustomerInformationData(
@@ -99,9 +96,7 @@ async def test_complete_customer_to_meeting_journey(db_session):
     # --------------------------------------------------
 
     contacts_result = await db_session.execute(
-        select(CustomerContact).where(
-            CustomerContact.customer_id == customer.id
-        )
+        select(CustomerContact).where(CustomerContact.customer_id == customer.id)
     )
 
     contacts = contacts_result.scalars().all()
@@ -153,9 +148,7 @@ async def test_complete_customer_to_meeting_journey(db_session):
     # 6. Synchronise qualifications to lead
     # --------------------------------------------------
 
-    await lead_service.sync_conversation_qualifications(
-        conversation_id
-    )
+    await lead_service.sync_conversation_qualifications(conversation_id)
 
     await db_session.flush()
 
@@ -165,15 +158,11 @@ async def test_complete_customer_to_meeting_journey(db_session):
     # --------------------------------------------------
     # 7. Request customer consultation
     # --------------------------------------------------
-    meeting_management_service = MeetingManagementService(
-            db_session
-        )
+    meeting_management_service = MeetingManagementService(db_session)
 
     handoff_service = MeetingHandoffService(db_session)
 
-    preferred_datetime = (
-        datetime.now(UTC) + timedelta(days=3)
-    )
+    preferred_datetime = datetime.now(UTC) + timedelta(days=3)
 
     meeting = await handoff_service.request_sales_consultation(
         conversation_id=conversation_id,
@@ -196,24 +185,18 @@ async def test_complete_customer_to_meeting_journey(db_session):
     # 8. Confirm meeting
     # --------------------------------------------------
 
-    scheduled_datetime = (
-        datetime.now(UTC) + timedelta(days=4)
-    )
+    scheduled_datetime = datetime.now(UTC) + timedelta(days=4)
 
-    confirmed_meeting = (
-        await meeting_management_service.confirm_meeting(
-            meeting_id=meeting.id,
-            scheduled_datetime=scheduled_datetime,
-            executive_name="Dubai Business Consultant",
-            executive_email="consultant@example.com",
-            meeting_link="https://meet.google.com/example",
-        )
+    confirmed_meeting = await meeting_management_service.confirm_meeting(
+        meeting_id=meeting.id,
+        scheduled_datetime=scheduled_datetime,
+        executive_name="Dubai Business Consultant",
+        executive_email="consultant@example.com",
+        meeting_link="https://meet.google.com/example",
     )
 
     assert confirmed_meeting.status == "confirmed"
-    assert confirmed_meeting.executive_name == (
-        "Dubai Business Consultant"
-    )
+    assert confirmed_meeting.executive_name == ("Dubai Business Consultant")
 
     # --------------------------------------------------
     # 9. Verify persisted database relationships
@@ -251,9 +234,4 @@ async def test_complete_customer_to_meeting_journey(db_session):
     assert stored_meeting.conversation_id == conversation_id
     assert stored_meeting.status == "confirmed"
 
-    assert (
-        stored_conversation.metadata_json["sales_handoff"][
-            "meeting_requested"
-        ]
-        is True
-    )
+    assert stored_conversation.metadata_json["sales_handoff"]["meeting_requested"] is True

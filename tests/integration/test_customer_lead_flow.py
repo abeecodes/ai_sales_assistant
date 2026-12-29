@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 
 import pytest
@@ -61,6 +60,7 @@ def lead_service(db_session):
     """Create the real lead management service."""
 
     return LeadManagementService(db_session)
+
 
 @pytest.fixture
 def customer_information_service(db_session):
@@ -163,9 +163,7 @@ async def test_existing_lead_is_reused(
     assert lead.id == existing_lead.id
 
     result = await db_session.execute(
-        select(func.count())
-        .select_from(Lead)
-        .where(Lead.customer_id == customer.id)
+        select(func.count()).select_from(Lead).where(Lead.customer_id == customer.id)
     )
 
     assert result.scalar_one() == 1
@@ -192,9 +190,7 @@ async def test_conversation_qualification_creates_lead_qualification_and_history
     )
     await db_session.commit()
 
-    lead = await lead_service.sync_conversation_qualifications(
-        conversation.id
-    )
+    lead = await lead_service.sync_conversation_qualifications(conversation.id)
 
     await db_session.commit()
 
@@ -214,9 +210,7 @@ async def test_conversation_qualification_creates_lead_qualification_and_history
     assert qualification.source == "conversation"
 
     history_result = await db_session.execute(
-        select(LeadQualificationHistory).where(
-            LeadQualificationHistory.lead_id == lead.id
-        )
+        select(LeadQualificationHistory).where(LeadQualificationHistory.lead_id == lead.id)
     )
     history = history_result.scalars().all()
 
@@ -255,9 +249,7 @@ async def test_all_supported_qualifications_sync_to_lead(
 
     await db_session.commit()
 
-    lead = await lead_service.sync_conversation_qualifications(
-        conversation.id
-    )
+    lead = await lead_service.sync_conversation_qualifications(conversation.id)
 
     await db_session.commit()
     await db_session.refresh(lead)
@@ -270,9 +262,7 @@ async def test_all_supported_qualifications_sync_to_lead(
     assert lead.budget_currency == "AED"
 
     result = await db_session.execute(
-        select(LeadQualification).where(
-            LeadQualification.lead_id == lead.id
-        )
+        select(LeadQualification).where(LeadQualification.lead_id == lead.id)
     )
 
     persisted_qualifications = result.scalars().all()
@@ -301,9 +291,7 @@ async def test_unchanged_qualification_does_not_create_duplicate_history(
     )
     await db_session.commit()
 
-    lead = await lead_service.sync_conversation_qualifications(
-        conversation.id
-    )
+    lead = await lead_service.sync_conversation_qualifications(conversation.id)
     await db_session.commit()
 
     first_count = await db_session.scalar(
@@ -312,9 +300,7 @@ async def test_unchanged_qualification_does_not_create_duplicate_history(
         .where(LeadQualificationHistory.lead_id == lead.id)
     )
 
-    await lead_service.sync_conversation_qualifications(
-        conversation.id
-    )
+    await lead_service.sync_conversation_qualifications(conversation.id)
     await db_session.commit()
 
     second_count = await db_session.scalar(
@@ -377,9 +363,7 @@ async def test_unapproved_change_cannot_overwrite_confirmed_qualification(
         ValueError,
         match="Cannot overwrite confirmed lead qualification",
     ):
-        await lead_service.sync_conversation_qualifications(
-            conversation.id
-        )
+        await lead_service.sync_conversation_qualifications(conversation.id)
 
     await db_session.rollback()
 
@@ -469,9 +453,7 @@ async def test_customer_contacts_are_persisted(
     await db_session.commit()
 
     result = await db_session.execute(
-        select(CustomerContact).where(
-            CustomerContact.customer_id == customer.id
-        )
+        select(CustomerContact).where(CustomerContact.customer_id == customer.id)
     )
 
     contacts = result.scalars().all()
@@ -572,9 +554,7 @@ async def test_customer_information_history_is_persisted(
 
     assert len(history) == 2
 
-    full_name_history = next(
-        item for item in history if item.field_name == "full_name"
-    )
+    full_name_history = next(item for item in history if item.field_name == "full_name")
 
     assert full_name_history.previous_value is None
     assert full_name_history.new_value == "John Smith"
@@ -712,9 +692,7 @@ async def test_customer_can_be_linked_to_lead_after_identification(
 
     assert customer is not None
 
-    lead = await lead_service.ensure_lead(
-        unidentified_conversation.id
-    )
+    lead = await lead_service.ensure_lead(unidentified_conversation.id)
 
     await db_session.commit()
 

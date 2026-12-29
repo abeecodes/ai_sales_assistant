@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -17,12 +16,8 @@ def service():
 
     instance.session = SimpleNamespace(flush=AsyncMock())
 
-    instance.conversation_repository = SimpleNamespace(
-        get_by_id=AsyncMock()
-    )
-    instance.conversation_qualification_repository = SimpleNamespace(
-        get_all=AsyncMock()
-    )
+    instance.conversation_repository = SimpleNamespace(get_by_id=AsyncMock())
+    instance.conversation_qualification_repository = SimpleNamespace(get_all=AsyncMock())
     instance.lead_repository = SimpleNamespace(
         create=AsyncMock(),
         get_by_id=AsyncMock(),
@@ -33,9 +28,7 @@ def service():
         get_all=AsyncMock(),
         upsert=AsyncMock(),
     )
-    instance.lead_history_repository = SimpleNamespace(
-        create=AsyncMock()
-    )
+    instance.lead_history_repository = SimpleNamespace(create=AsyncMock())
     instance.conversation_qualification_history_repository = SimpleNamespace(
         get_by_qualification=AsyncMock(return_value=[])
     )
@@ -205,9 +198,7 @@ async def test_sync_returns_none_when_customer_is_not_identified(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
 
-    result = await service.sync_conversation_qualifications(
-        conversation.id
-    )
+    result = await service.sync_conversation_qualifications(conversation.id)
 
     assert result is None
     service.lead_qualification_repository.upsert.assert_not_awaited()
@@ -225,21 +216,15 @@ async def test_sync_copies_conversation_qualification_to_lead(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = [
-        qualification
-    ]
+    service.conversation_qualification_repository.get_all.return_value = [qualification]
     service.lead_qualification_repository.get_by_topic.return_value = None
 
     lead_qualification = SimpleNamespace(id=uuid4())
 
-    service.lead_qualification_repository.upsert.return_value = (
-        lead_qualification
-    )
+    service.lead_qualification_repository.upsert.return_value = lead_qualification
     service.lead_qualification_repository.get_all.return_value = []
 
-    result = await service.sync_conversation_qualifications(
-        conversation.id
-    )
+    result = await service.sync_conversation_qualifications(conversation.id)
 
     assert result == lead
 
@@ -269,9 +254,7 @@ async def test_sync_ignores_unmapped_qualification_topics(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = [
-        qualification
-    ]
+    service.conversation_qualification_repository.get_all.return_value = [qualification]
     service.lead_qualification_repository.get_all.return_value = []
 
     await service.sync_conversation_qualifications(conversation.id)
@@ -295,13 +278,9 @@ async def test_sync_updates_lead_fields_from_completed_qualifications(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = (
-        qualifications
-    )
+    service.conversation_qualification_repository.get_all.return_value = qualifications
     service.lead_qualification_repository.get_by_topic.return_value = None
-    service.lead_qualification_repository.upsert.return_value = (
-        SimpleNamespace(id=uuid4())
-    )
+    service.lead_qualification_repository.upsert.return_value = SimpleNamespace(id=uuid4())
     service.lead_qualification_repository.get_all.return_value = [
         SimpleNamespace(
             topic="business_activity",
@@ -363,9 +342,7 @@ async def test_sync_does_not_duplicate_unchanged_qualification(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = [
-        qualification
-    ]
+    service.conversation_qualification_repository.get_all.return_value = [qualification]
     service.lead_qualification_repository.get_by_topic.return_value = existing
     service.lead_qualification_repository.get_all.return_value = []
 
@@ -393,9 +370,7 @@ async def test_sync_rejects_unapproved_confirmed_qualification_change(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = [
-        qualification
-    ]
+    service.conversation_qualification_repository.get_all.return_value = [qualification]
     service.lead_qualification_repository.get_by_topic.return_value = existing
 
     with pytest.raises(
@@ -435,25 +410,19 @@ async def test_sync_accepts_approved_correction(service):
 
     service.conversation_repository.get_by_id.return_value = conversation
     service.lead_repository.create.return_value = lead
-    service.conversation_qualification_repository.get_all.return_value = [
-        qualification
-    ]
+    service.conversation_qualification_repository.get_all.return_value = [qualification]
     service.lead_qualification_repository.get_by_topic.return_value = existing
     service.conversation_qualification_history_repository.get_by_qualification.return_value = [
         history
     ]
-    service.lead_qualification_repository.upsert.return_value = (
-        SimpleNamespace(id=uuid4())
-    )
+    service.lead_qualification_repository.upsert.return_value = SimpleNamespace(id=uuid4())
     service.lead_qualification_repository.get_all.return_value = []
 
     await service.sync_conversation_qualifications(conversation.id)
 
     service.lead_qualification_repository.upsert.assert_awaited_once()
 
-    call_kwargs = (
-        service.lead_qualification_repository.upsert.await_args.kwargs
-    )
+    call_kwargs = service.lead_qualification_repository.upsert.await_args.kwargs
 
     assert call_kwargs["is_correction"] is True
     service.lead_history_repository.create.assert_awaited_once()

@@ -1,4 +1,3 @@
-
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,8 +35,7 @@ class RetrievalPipeline:
 
         if retrieval_service is None and session is None:
             raise ValueError(
-                "A database session is required when no "
-                "retrieval service is provided."
+                "A database session is required when no retrieval service is provided."
             )
 
         self.retrieval_service = retrieval_service or RetrievalService(
@@ -52,16 +50,13 @@ class RetrievalPipeline:
         request: RetrievalRequest,
     ) -> AssembledContext:
 
-        retrieval_response = await self.retrieval_service.retrieve(
-            request
-        )
+        retrieval_response = await self.retrieval_service.retrieve(request)
 
         return self.context_builder.build(
             query=retrieval_response.query,
             chunks=retrieval_response.results,
         )
 
-    
     @staticmethod
     def _serialize_retrieved_chunk(
         chunk: Any,
@@ -85,32 +80,26 @@ class RetrievalPipeline:
             "content_preview": chunk.content[:500],
         }
 
-
     async def run_with_diagnostics(
         self,
         request: RetrievalRequest,
     ) -> tuple[AssembledContext, dict[str, Any]]:
 
         # Retrieve candidates and intermediate ranking diagnostics.
-        retrieval_response, retrieval_diagnostics = (
-            await self.retrieval_service.retrieve_with_diagnostics(
-                request
-            )
-        )
+        (
+            retrieval_response,
+            retrieval_diagnostics,
+        ) = await self.retrieval_service.retrieve_with_diagnostics(request)
 
         # Build context and collect selection diagnostics.
-        context, context_diagnostics = (
-            self.context_builder.build_with_diagnostics(
-                query=retrieval_response.query,
-                chunks=retrieval_response.results,
-            )
+        context, context_diagnostics = self.context_builder.build_with_diagnostics(
+            query=retrieval_response.query,
+            chunks=retrieval_response.results,
         )
 
         # Preserve compatibility with the evaluator's existing
         # candidate-details reporting.
-        retrieval_diagnostics["returned_chunks"] = (
-            retrieval_response.total_results
-        )
+        retrieval_diagnostics["returned_chunks"] = retrieval_response.total_results
 
         retrieval_diagnostics["candidate_details"] = [
             self._serialize_retrieved_chunk(

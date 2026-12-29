@@ -1,4 +1,3 @@
-
 from typing import Any, Literal, Protocol
 
 from sales_assistant.modules.evaluation.metrics import (
@@ -19,33 +18,28 @@ RetrievalMode = Literal["semantic", "keyword", "hybrid"]
 
 
 class RetrievalPipelineProtocol(Protocol):
-
     async def run(
         self,
         request: RetrievalRequest,
-    ) -> AssembledContext:
-        ...
+    ) -> AssembledContext: ...
 
 
 class FactAssessorProtocol(Protocol):
-
     async def assess_fact(
         self,
         question: str,
         required_fact: str,
         chunks: list[dict[str, Any]],
-    ) -> FactAssessment:
-        ...
+    ) -> FactAssessment: ...
 
     async def assess_chunk_relevance(
         self,
         question: str,
         chunks: list[dict[str, Any]],
-    ) -> list[ChunkRelevance]:
-        ...
+    ) -> list[ChunkRelevance]: ...
+
 
 class RAGEvaluator:
-
     def __init__(
         self,
         retrieval_pipeline: RetrievalPipelineProtocol,
@@ -57,9 +51,7 @@ class RAGEvaluator:
     ) -> None:
 
         if retrieval_mode not in ("semantic", "keyword", "hybrid"):
-            raise ValueError(
-                "retrieval_mode must be semantic, keyword, or hybrid."
-            )
+            raise ValueError("retrieval_mode must be semantic, keyword, or hybrid.")
 
         self.retrieval_pipeline = retrieval_pipeline
         self.keyword_threshold = keyword_threshold
@@ -80,19 +72,15 @@ class RAGEvaluator:
         print(f"Context characters: {len(context.context_text)}")
 
         for keyword in case.expected_keywords:
-
             normalized_keyword = keyword.casefold()
 
-            position = context.context_text.casefold().find(
-                normalized_keyword
-            )
+            position = context.context_text.casefold().find(normalized_keyword)
 
             print(f"\nKeyword: {keyword}")
             print(f"Found: {position >= 0}")
             print(f"Position in context: {position}")
 
             if position >= 0:
-
                 start = max(0, position - 100)
                 end = min(
                     len(context.context_text),
@@ -105,10 +93,7 @@ class RAGEvaluator:
                 )
 
             for index, block in enumerate(context.blocks, start=1):
-
-                block_position = block.content.casefold().find(
-                    normalized_keyword
-                )
+                block_position = block.content.casefold().find(normalized_keyword)
 
                 if block_position >= 0:
                     print(f"Found in block: {index}")
@@ -130,14 +115,8 @@ class RAGEvaluator:
 
         print("\nRetrieval:")
         print(f"  Mode: {retrieval.get('retrieval_mode', 'unknown')}")
-        print(
-            "  Requested top_k: "
-            f"{retrieval.get('requested_top_k', 'unknown')}"
-        )
-        print(
-            "  Returned chunks: "
-            f"{retrieval.get('returned_chunks', 'unknown')}"
-        )
+        print(f"  Requested top_k: {retrieval.get('requested_top_k', 'unknown')}")
+        print(f"  Returned chunks: {retrieval.get('returned_chunks', 'unknown')}")
 
         # --------------------------------------------------
         # Retrieved candidates
@@ -151,32 +130,16 @@ class RAGEvaluator:
             print("No candidate details available.")
 
         for candidate in candidates:
-
             print(f"\nRank: {candidate.get('rank')}")
             print(f"Title: {candidate.get('document_title')}")
             print(f"URL: {candidate.get('source_url')}")
             print(f"Chunk ID: {candidate.get('chunk_id')}")
             print(f"Chunk index: {candidate.get('chunk_index')}")
-            print(
-                "Similarity: "
-                f"{candidate.get('similarity_score')}"
-            )
-            print(
-                "Keyword score: "
-                f"{candidate.get('keyword_score')}"
-            )
-            print(
-                "Retrieval score: "
-                f"{candidate.get('retrieval_score')}"
-            )
-            print(
-                "Content length: "
-                f"{candidate.get('content_characters')}"
-            )
-            print(
-                "Preview: "
-                f"{candidate.get('content_preview')}"
-            )
+            print(f"Similarity: {candidate.get('similarity_score')}")
+            print(f"Keyword score: {candidate.get('keyword_score')}")
+            print(f"Retrieval score: {candidate.get('retrieval_score')}")
+            print(f"Content length: {candidate.get('content_characters')}")
+            print(f"Preview: {candidate.get('content_preview')}")
 
         # --------------------------------------------------
         # Context selection summary
@@ -227,7 +190,6 @@ class RAGEvaluator:
             print("No selection diagnostics available.")
 
         for item in selection_diagnostics:
-
             print(f"\nChunk ID: {item.get('chunk_id')}")
             print(f"Document: {item.get('document_title')}")
             print(f"URL: {item.get('source_url')}")
@@ -235,44 +197,23 @@ class RAGEvaluator:
             print(f"Selected: {item.get('selected')}")
             print(f"Reason: {item.get('reason')}")
             print(f"Selection stage: {item.get('stage')}")
-            print(
-                "Retrieval score: "
-                f"{item.get('retrieval_score')}"
-            )
-            print(
-                "Characters required: "
-                f"{item.get('characters_required')}"
-            )
-            print(
-                "Remaining budget: "
-                f"{item.get('remaining_budget')}"
-            )
+            print(f"Retrieval score: {item.get('retrieval_score')}")
+            print(f"Characters required: {item.get('characters_required')}")
+            print(f"Remaining budget: {item.get('remaining_budget')}")
 
             # These fields are optional. They appear only if
             # the context selector calculates query relevance.
             if "query_relevance_score" in item:
-                print(
-                    "Query relevance: "
-                    f"{item.get('query_relevance_score')}"
-                )
+                print(f"Query relevance: {item.get('query_relevance_score')}")
 
             if "matched_query_terms" in item:
-                print(
-                    "Matched query terms: "
-                    f"{item.get('matched_query_terms')}"
-                )
+                print(f"Matched query terms: {item.get('matched_query_terms')}")
 
             if "unmatched_query_terms" in item:
-                print(
-                    "Unmatched query terms: "
-                    f"{item.get('unmatched_query_terms')}"
-                )
+                print(f"Unmatched query terms: {item.get('unmatched_query_terms')}")
 
             if "matched_phrases" in item:
-                print(
-                    "Matched phrases: "
-                    f"{item.get('matched_phrases')}"
-                )
+                print(f"Matched phrases: {item.get('matched_phrases')}")
 
         # --------------------------------------------------
         # Per-document contribution
@@ -289,25 +230,12 @@ class RAGEvaluator:
             print("No document contribution data available.")
 
         for document in document_contributions:
-
             print(f"\nDocument: {document.get('document_title')}")
             print(f"URL: {document.get('source_url')}")
-            print(
-                "Retrieved chunks: "
-                f"{document.get('retrieved_chunks')}"
-            )
-            print(
-                "Selected chunks: "
-                f"{document.get('selected_chunks')}"
-            )
-            print(
-                "Excluded chunks: "
-                f"{document.get('excluded_chunks')}"
-            )
-            print(
-                "Context characters: "
-                f"{document.get('context_characters')}"
-            )
+            print(f"Retrieved chunks: {document.get('retrieved_chunks')}")
+            print(f"Selected chunks: {document.get('selected_chunks')}")
+            print(f"Excluded chunks: {document.get('excluded_chunks')}")
+            print(f"Context characters: {document.get('context_characters')}")
 
         print("\n============================================\n")
 
@@ -323,7 +251,6 @@ class RAGEvaluator:
         )
 
         if callable(diagnostic_runner):
-
             context, diagnostics = await diagnostic_runner(request)
 
             return context, diagnostics
@@ -369,44 +296,45 @@ class RAGEvaluator:
         for keyword in case.expected_keywords:
             candidate_hits = []
             for candidate in candidates:
-                candidate_text = (
-                    candidate.get("content")
-                    or candidate.get("content_preview")
-                    or ""
-                )
+                candidate_text = candidate.get("content") or candidate.get("content_preview") or ""
                 if cls._contains(candidate_text, keyword):
-                    candidate_hits.append({
-                        "rank": candidate.get("rank"),
-                        "document_title": candidate.get("document_title"),
-                        "source_url": candidate.get("source_url"),
-                        "chunk_id": candidate.get("chunk_id"),
-                        "chunk_index": candidate.get("chunk_index"),
-                        "candidate_text_is_partial": (
-                            "content" not in candidate
-                            and bool(candidate.get("content_preview"))
-                        ),
-                    })
+                    candidate_hits.append(
+                        {
+                            "rank": candidate.get("rank"),
+                            "document_title": candidate.get("document_title"),
+                            "source_url": candidate.get("source_url"),
+                            "chunk_id": candidate.get("chunk_id"),
+                            "chunk_index": candidate.get("chunk_index"),
+                            "candidate_text_is_partial": (
+                                "content" not in candidate
+                                and bool(candidate.get("content_preview"))
+                            ),
+                        }
+                    )
 
             selected_hits = []
             for block_index, block in enumerate(blocks, start=1):
                 if cls._contains(block.content, keyword):
-                    selected_hits.append({
-                        "block_index": block_index,
-                        "document_title": block.document_title,
-                        "source_url": block.source_url,
-                    })
+                    selected_hits.append(
+                        {
+                            "block_index": block_index,
+                            "document_title": block.document_title,
+                            "source_url": block.source_url,
+                        }
+                    )
 
-            keyword_diagnostics.append({
-                "keyword": keyword,
-                "matched_in_final_context": keyword in matched_keywords,
-                "matched_in_retrieved_candidate_text": bool(candidate_hits),
-                "retrieved_candidate_hits": candidate_hits,
-                "selected_context_hits": selected_hits,
-                "likely_lost_during_context_selection": (
-                    bool(candidate_hits)
-                    and not selected_hits
-                ),
-            })
+            keyword_diagnostics.append(
+                {
+                    "keyword": keyword,
+                    "matched_in_final_context": keyword in matched_keywords,
+                    "matched_in_retrieved_candidate_text": bool(candidate_hits),
+                    "retrieved_candidate_hits": candidate_hits,
+                    "selected_context_hits": selected_hits,
+                    "likely_lost_during_context_selection": (
+                        bool(candidate_hits) and not selected_hits
+                    ),
+                }
+            )
 
         candidate_urls = {
             cls._normalize_url(candidate.get("source_url"))
@@ -414,23 +342,22 @@ class RAGEvaluator:
             if candidate.get("source_url")
         }
         selected_urls = {
-            cls._normalize_url(block.source_url)
-            for block in blocks
-            if block.source_url
+            cls._normalize_url(block.source_url) for block in blocks if block.source_url
         }
 
         source_diagnostics = []
         for source_url in case.expected_source_urls:
             normalized = cls._normalize_url(source_url)
-            source_diagnostics.append({
-                "expected_source_url": source_url,
-                "present_in_retrieved_candidates": normalized in candidate_urls,
-                "present_in_final_context": normalized in selected_urls,
-                "retrieved_but_not_selected": (
-                    normalized in candidate_urls
-                    and normalized not in selected_urls
-                ),
-            })
+            source_diagnostics.append(
+                {
+                    "expected_source_url": source_url,
+                    "present_in_retrieved_candidates": normalized in candidate_urls,
+                    "present_in_final_context": normalized in selected_urls,
+                    "retrieved_but_not_selected": (
+                        normalized in candidate_urls and normalized not in selected_urls
+                    ),
+                }
+            )
 
         return {
             "diagnostic_version": "1.0",
@@ -438,16 +365,14 @@ class RAGEvaluator:
                 "candidate_count": len(candidates),
                 "candidate_source_urls": sorted(candidate_urls),
                 "expected_sources_found": sum(
-                    item["present_in_retrieved_candidates"]
-                    for item in source_diagnostics
+                    item["present_in_retrieved_candidates"] for item in source_diagnostics
                 ),
             },
             "context_stage": {
                 "selected_block_count": len(blocks),
                 "selected_source_urls": sorted(selected_urls),
                 "expected_sources_found": sum(
-                    item["present_in_final_context"]
-                    for item in source_diagnostics
+                    item["present_in_final_context"] for item in source_diagnostics
                 ),
             },
             "keyword_trace": keyword_diagnostics,
@@ -467,20 +392,20 @@ class RAGEvaluator:
     ) -> tuple[list[FactAssessment], list[ChunkRelevance]]:
 
         if self.fact_assessor is None:
-            raise RuntimeError(
-                "Fact assessor is required for fact-centric evaluation."
-            )
+            raise RuntimeError("Fact assessor is required for fact-centric evaluation.")
 
         chunks = []
 
         for block in context.blocks:
             for index, chunk_id in enumerate(block.chunk_ids):
-                chunks.append({
-                    "chunk_id": str(chunk_id),
-                    "source_url": block.source_url,
-                    "document_title": block.document_title,
-                    "content": block.content,
-                })
+                chunks.append(
+                    {
+                        "chunk_id": str(chunk_id),
+                        "source_url": block.source_url,
+                        "document_title": block.document_title,
+                        "content": block.content,
+                    }
+                )
 
         assessments = []
 
@@ -492,9 +417,7 @@ class RAGEvaluator:
             )
 
             if assessment.fact_id != fact.id:
-                raise ValueError(
-                    f"Fact assessor returned incorrect ID for {fact.id}"
-                )
+                raise ValueError(f"Fact assessor returned incorrect ID for {fact.id}")
 
             assessments.append(assessment)
 
@@ -517,23 +440,16 @@ class RAGEvaluator:
             retrieval_mode=self.retrieval_mode,
         )
 
-        context, pipeline_diagnostics = await self._run_pipeline(
-            request
-        )
+        context, pipeline_diagnostics = await self._run_pipeline(request)
 
         if pipeline_diagnostics is not None:
-
             self._print_build_diagnostics(
                 case=case,
                 diagnostics=pipeline_diagnostics,
             )
 
-        retrieved_source_urls = [
-            block.source_url
-            for block in context.blocks
-        ]
+        retrieved_source_urls = [block.source_url for block in context.blocks]
 
-        
         # --------------------------------------------------
         # Legacy metrics: retain for diagnostics only
         # --------------------------------------------------
@@ -577,14 +493,9 @@ class RAGEvaluator:
             assessments=fact_assessments,
         )
 
-        relevance_scores = [
-            item.relevance
-            for item in chunk_relevance
-        ]
+        relevance_scores = [item.relevance for item in chunk_relevance]
 
-        relevant, irrelevant, chunk_precision = (
-            calculate_chunk_relevance(relevance_scores)
-        )
+        relevant, irrelevant, chunk_precision = calculate_chunk_relevance(relevance_scores)
 
         source_constraints_satisfied = validate_source_domains(
             source_urls=retrieved_source_urls,
@@ -620,46 +531,38 @@ class RAGEvaluator:
         # --------------------------------------------------
 
         from sales_assistant.modules.evaluation.schemas import RetrievalMetrics
+
         case_trace = self._build_case_diagnostics(
-                        case=case,
-                        context=context,
-                        pipeline_diagnostics=pipeline_diagnostics,
-                        matched_keywords=matched_keywords,
-                        missing_keywords=missing_keywords,
-                        matched_sources=matched_sources,
-                        missing_sources=missing_sources,
+            case=case,
+            context=context,
+            pipeline_diagnostics=pipeline_diagnostics,
+            matched_keywords=matched_keywords,
+            missing_keywords=missing_keywords,
+            matched_sources=matched_sources,
+            missing_sources=missing_sources,
         )
         metrics = RetrievalMetrics(
             total_expected_keywords=legacy_metrics.total_expected_keywords,
             matched_keywords=legacy_metrics.matched_keywords,
             keyword_coverage=legacy_metrics.keyword_coverage,
-
             expected_sources=legacy_metrics.expected_sources,
             retrieved_sources=legacy_metrics.retrieved_sources,
             source_coverage=legacy_metrics.source_coverage,
-
             retrieved_chunks=context.total_chunks,
             context_blocks=context.total_blocks,
-
             recall_at_5=None,
             recall_at_10=None,
             mrr=None,
             ndcg_at_5=None,
-
             total_required_facts=len(case.required_facts),
-            supported_facts=sum(
-                item.supported for item in fact_assessments
-            ),
-
+            supported_facts=sum(item.supported for item in fact_assessments),
             fact_coverage=fact_coverage,
             weighted_fact_coverage=weighted_fact_coverage,
             critical_fact_coverage=critical_fact_coverage,
-
             relevant_chunks=relevant,
             irrelevant_chunks=irrelevant,
             source_constraints_satisfied=source_constraints_satisfied,
         )
-
 
         saved_diagnostics: dict[str, Any] = {
             "diagnostic_version": "1.0",
@@ -682,15 +585,10 @@ class RAGEvaluator:
                 "blocks": [
                     {
                         "document_id": str(block.document_id),
-                        "document_version_id": str(
-                            block.document_version_id
-                        ),
+                        "document_version_id": str(block.document_version_id),
                         "document_title": block.document_title,
                         "source_url": block.source_url,
-                        "chunk_ids": [
-                            str(chunk_id)
-                            for chunk_id in block.chunk_ids
-                        ],
+                        "chunk_ids": [str(chunk_id) for chunk_id in block.chunk_ids],
                         "chunk_indices": block.chunk_indices,
                         "content": block.content,
                     }
@@ -710,14 +608,8 @@ class RAGEvaluator:
                 "critical_fact_coverage": critical_fact_coverage,
                 "missing_facts": missing_facts,
                 "source_constraints_satisfied": source_constraints_satisfied,
-                "fact_assessments": [
-                    item.model_dump()
-                    for item in fact_assessments
-                ],
-                "chunk_relevance": [
-                    item.model_dump()
-                    for item in chunk_relevance
-                ],
+                "fact_assessments": [item.model_dump() for item in fact_assessments],
+                "chunk_relevance": [item.model_dump() for item in chunk_relevance],
             },
         }
 
@@ -726,19 +618,14 @@ class RAGEvaluator:
             category=case.category,
             question=case.question,
             retrieval_mode=self.retrieval_mode,
-
             metrics=metrics,
-
             matched_keywords=matched_keywords,
             missing_keywords=missing_keywords,
-
             matched_sources=matched_sources,
             missing_sources=missing_sources,
-
             fact_assessments=fact_assessments,
             missing_facts=missing_facts,
             chunk_relevance=chunk_relevance,
-
             passed=passed,
             diagnostics=saved_diagnostics,
         )

@@ -8,9 +8,7 @@ from sales_assistant.modules.generation.schemas import (
 
 def test_generation_request_defaults():
 
-    request = GenerationRequest(
-        query="What is mainland company formation?"
-    )
+    request = GenerationRequest(query="What is mainland company formation?")
 
     assert request.query == "What is mainland company formation?"
     assert request.top_k == 5

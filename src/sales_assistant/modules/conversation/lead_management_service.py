@@ -193,10 +193,7 @@ class LeadManagementService:
             existing is None
             or previous_value != value
             or previous_status != status
-            or (
-                existing.confidence_score is None
-                and confidence_score is not None
-            )
+            or (existing.confidence_score is None and confidence_score is not None)
             or (
                 existing.confidence_score is not None
                 and confidence_score is not None
@@ -208,9 +205,7 @@ class LeadManagementService:
             return
 
         # Verify whether the conversation history approves this correction.
-        is_correction = await self._is_approved_correction(
-            conversation_qualification
-        )
+        is_correction = await self._is_approved_correction(conversation_qualification)
 
         # Do not overwrite a confirmed lead qualification without approval.
         if (

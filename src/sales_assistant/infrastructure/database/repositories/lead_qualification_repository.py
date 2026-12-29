@@ -1,4 +1,3 @@
-
 from typing import Any
 from uuid import UUID
 
@@ -37,9 +36,7 @@ class LeadQualificationRepository:
         qualification_id: UUID,
     ) -> LeadQualification | None:
         result = await self.session.execute(
-            select(LeadQualification).where(
-                LeadQualification.id == qualification_id
-            )
+            select(LeadQualification).where(LeadQualification.id == qualification_id)
         )
         return result.scalar_one_or_none()
 
@@ -156,11 +153,7 @@ class LeadQualificationRepository:
             if qualification.status in {"provided", "confirmed"}
         }
 
-        return [
-            topic
-            for topic in LEAD_QUALIFICATION_TOPICS
-            if topic not in existing_topics
-        ]
+        return [topic for topic in LEAD_QUALIFICATION_TOPICS if topic not in existing_topics]
 
     async def initialize_defaults(
         self,
@@ -196,13 +189,9 @@ class LeadQualificationRepository:
     @staticmethod
     def _validate_topic(topic: str) -> None:
         if topic not in LEAD_QUALIFICATION_TOPICS:
-            raise ValueError(
-                f"Unsupported lead qualification topic: {topic}"
-            )
+            raise ValueError(f"Unsupported lead qualification topic: {topic}")
 
     @staticmethod
     def _validate_status(status: str) -> None:
         if status not in LEAD_QUALIFICATION_STATUSES:
-            raise ValueError(
-                f"Unsupported lead qualification status: {status}"
-            )
+            raise ValueError(f"Unsupported lead qualification status: {status}")

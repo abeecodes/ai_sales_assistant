@@ -1,4 +1,3 @@
-
 import json
 import re
 
@@ -53,7 +52,7 @@ class QueryUnderstandingService:
         )
 
         return content.strip()
-    
+
     @staticmethod
     def _normalize_entities(data: dict) -> dict:
         """
@@ -74,84 +73,42 @@ class QueryUnderstandingService:
         # Handle the LLM returning multiple jurisdictions
         # inside the singular jurisdiction field.
         if isinstance(jurisdiction, list):
-
             entities["jurisdictions_mentioned"] = jurisdiction
 
             entities["jurisdiction"] = "unspecified"
 
         # Handle a single explicitly mentioned jurisdiction.
         elif isinstance(jurisdiction, str):
-
             if jurisdiction in {
                 "mainland",
                 "free_zone",
                 "offshore",
             }:
-
                 if not entities.get("jurisdictions_mentioned"):
-                    entities["jurisdictions_mentioned"] = [
-                        jurisdiction
-                    ]
+                    entities["jurisdictions_mentioned"] = [jurisdiction]
 
         return data
 
     INTENT_ALIASES = {
-        "information_about_requirements_for_company_formation":
-            "document_requirements",
-
-        "company_documents":
-            "document_requirements",
-
-        "required_documents":
-            "document_requirements",
-
-        "documents_required":
-            "document_requirements",
-
-        "company_formation":
-            "business_setup",
-
-        "company_registration":
-            "business_setup",
-
-        "business_registration":
-            "business_setup",
-
-        "license_requirements":
-            "licensing",
-
-        "license_types":
-            "licensing",
-
-        "licence_requirements":
-            "licensing",
-
-        "licence_types":
-            "licensing",
-
-        "setup_steps":
-            "setup_process",
-
-        "company_setup_process":
-            "setup_process",
-
-        "government_approval":
-            "government_approvals",
-
-        "authority_approvals":
-            "government_approvals",
-
-        "visa_requirements":
-            "visa_and_immigration",
-
-        "visa_information":
-            "visa_and_immigration",
-
-        "pricing":
-            "cost_and_fees",
-
-        "setup_cost":
-            "cost_and_fees",
+        "information_about_requirements_for_company_formation": "document_requirements",
+        "company_documents": "document_requirements",
+        "required_documents": "document_requirements",
+        "documents_required": "document_requirements",
+        "company_formation": "business_setup",
+        "company_registration": "business_setup",
+        "business_registration": "business_setup",
+        "license_requirements": "licensing",
+        "license_types": "licensing",
+        "licence_requirements": "licensing",
+        "licence_types": "licensing",
+        "setup_steps": "setup_process",
+        "company_setup_process": "setup_process",
+        "government_approval": "government_approvals",
+        "authority_approvals": "government_approvals",
+        "visa_requirements": "visa_and_immigration",
+        "visa_information": "visa_and_immigration",
+        "pricing": "cost_and_fees",
+        "setup_cost": "cost_and_fees",
     }
 
     async def understand(
@@ -164,9 +121,7 @@ class QueryUnderstandingService:
         if not query:
             raise ValueError("Customer query cannot be empty.")
 
-        user_prompt = QUERY_UNDERSTANDING_USER_PROMPT.format(
-            query=query
-        )
+        user_prompt = QUERY_UNDERSTANDING_USER_PROMPT.format(query=query)
 
         llm_response = await self.provider.generate(
             LLMRequest(
@@ -185,9 +140,7 @@ class QueryUnderstandingService:
             )
         )
 
-        raw_content = self._extract_json(
-            llm_response.content
-        )
+        raw_content = self._extract_json(llm_response.content)
 
         try:
             data = json.loads(raw_content)
@@ -204,8 +157,7 @@ class QueryUnderstandingService:
 
         except (json.JSONDecodeError, ValueError) as exc:
             raise ValueError(
-                "LLM returned invalid query understanding output. "
-                f"Raw response: {raw_content}"
+                f"LLM returned invalid query understanding output. Raw response: {raw_content}"
             ) from exc
 
         # Preserve the exact original customer query.

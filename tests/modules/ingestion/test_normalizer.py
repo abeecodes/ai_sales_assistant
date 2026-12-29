@@ -1,4 +1,3 @@
-
 from sales_assistant.modules.ingestion.normalizer import (
     build_cleaned_content,
     normalize_blocks,

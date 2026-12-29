@@ -1,4 +1,3 @@
-
 from sales_assistant.modules.generation.schemas import (
     GenerationRequest,
     GenerationResponse,

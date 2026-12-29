@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from urllib.parse import urlsplit
@@ -43,24 +42,14 @@ def is_excluded_url(url: str) -> bool:
     if not path:
         return False
 
-    segments = [
-        segment
-        for segment in path.split("/")
-        if segment
-    ]
+    segments = [segment for segment in path.split("/") if segment]
 
-    if any(
-        segment in EXCLUDED_PATHS
-        for segment in segments
-    ):
+    if any(segment in EXCLUDED_PATHS for segment in segments):
         return True
 
     filename = segments[-1] if segments else ""
 
-    if any(
-        filename.endswith(extension)
-        for extension in EXCLUDED_FILE_EXTENSIONS
-    ):
+    if any(filename.endswith(extension) for extension in EXCLUDED_FILE_EXTENSIONS):
         return True
 
     return False

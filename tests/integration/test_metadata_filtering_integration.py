@@ -1,4 +1,3 @@
-
 import hashlib
 
 import pytest
@@ -19,6 +18,7 @@ from sales_assistant.modules.retrieval.schemas import MetadataFilters
 # ---------------------------------------------------------
 # TEST METADATA
 # ---------------------------------------------------------
+
 
 @pytest.fixture
 def sample_metadata():
@@ -58,6 +58,7 @@ def sample_metadata():
 # SEED DATABASE
 # ---------------------------------------------------------
 
+
 async def seed_chunks(
     integration_db,
     seed_document_version,
@@ -76,16 +77,13 @@ async def seed_chunks(
     )
 
     async with integration_db() as session:
-
         document = await session.get(Document, document_id)
 
         assert document is not None
 
         chunk_set = DocumentChunkSet(
             document_version_id=version_id,
-            profile_hash=hashlib.sha256(
-                b"metadata-filter-integration-test"
-            ).hexdigest(),
+            profile_hash=hashlib.sha256(b"metadata-filter-integration-test").hexdigest(),
             processing_profile={"test": True},
             is_active=True,
         )
@@ -96,7 +94,6 @@ async def seed_chunks(
         chunks = []
 
         for index, business_metadata in enumerate(metadata):
-
             chunk = DocumentChunk(
                 chunk_set_id=chunk_set.id,
                 chunk_index=index,
@@ -109,14 +106,10 @@ async def seed_chunks(
                 embedding=[1.0] + [0.0] * 383,
                 chunk_metadata={
                     "business_metadata": business_metadata,
-                    "metadata_provenance": {
-                        "schema_version": "1.0.0"
-                    },
+                    "metadata_provenance": {"schema_version": "1.0.0"},
                     "metadata_hash": f"test-{index}",
                 },
-                content_hash=hashlib.sha256(
-                    f"test-chunk-{index}".encode()
-                ).hexdigest(),
+                content_hash=hashlib.sha256(f"test-chunk-{index}".encode()).hexdigest(),
             )
 
             chunks.append(chunk)
@@ -132,6 +125,7 @@ async def seed_chunks(
 # ---------------------------------------------------------
 # RUN BOTH REPOSITORIES
 # ---------------------------------------------------------
+
 
 async def run_both_searches(session, filters):
 
@@ -158,11 +152,11 @@ async def run_both_searches(session, filters):
 # PARAMETERIZED POSTGRESQL INTEGRATION TEST
 # ---------------------------------------------------------
 
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "filters, expected_indexes",
     [
-
         # Single-field filtering
         pytest.param(
             MetadataFilters(
@@ -171,7 +165,6 @@ async def run_both_searches(session, filters):
             {0, 2},
             id="jurisdiction",
         ),
-
         pytest.param(
             MetadataFilters(
                 business_activity=["consultancy"],
@@ -179,7 +172,6 @@ async def run_both_searches(session, filters):
             {0, 2},
             id="business-activity",
         ),
-
         pytest.param(
             MetadataFilters(
                 license_type=["professional"],
@@ -187,7 +179,6 @@ async def run_both_searches(session, filters):
             {0, 3},
             id="license-type",
         ),
-
         pytest.param(
             MetadataFilters(
                 topic=["licensing"],
@@ -195,7 +186,6 @@ async def run_both_searches(session, filters):
             {0, 1},
             id="topic",
         ),
-
         pytest.param(
             MetadataFilters(
                 content_type=["guide"],
@@ -203,7 +193,6 @@ async def run_both_searches(session, filters):
             {0, 3},
             id="content-type",
         ),
-
         # AND logic between different metadata fields
         pytest.param(
             MetadataFilters(
@@ -213,7 +202,6 @@ async def run_both_searches(session, filters):
             {0},
             id="multiple-fields-and",
         ),
-
         pytest.param(
             MetadataFilters(
                 jurisdiction=["free_zone"],
@@ -224,7 +212,6 @@ async def run_both_searches(session, filters):
             {2},
             id="multiple-fields-combined",
         ),
-
         # OR logic within the same metadata field
         pytest.param(
             MetadataFilters(
@@ -236,7 +223,6 @@ async def run_both_searches(session, filters):
             {0, 1, 2},
             id="multiple-values-or",
         ),
-
         pytest.param(
             MetadataFilters(
                 license_type=[
@@ -247,14 +233,12 @@ async def run_both_searches(session, filters):
             {0, 1, 2, 3},
             id="license-type-multiple-values-or",
         ),
-
         # Empty and absent filters
         pytest.param(
             None,
             {0, 1, 2, 3},
             id="no-filters-none",
         ),
-
         pytest.param(
             MetadataFilters(),
             {0, 1, 2, 3},
@@ -278,37 +262,25 @@ async def test_metadata_filters_against_postgresql(
     )
 
     # Convert expected indexes into actual database IDs
-    expected_ids = {
-        chunk_ids[index]
-        for index in expected_indexes
-    }
+    expected_ids = {chunk_ids[index] for index in expected_indexes}
 
     async with integration_db() as session:
-
         vector_results, keyword_results = await run_both_searches(
             session,
             filters,
         )
 
     # Extract actual chunk IDs
-    vector_ids = {
-        result["chunk_id"]
-        for result in vector_results
-    }
+    vector_ids = {result["chunk_id"] for result in vector_results}
 
-    keyword_ids = {
-        result["chunk_id"]
-        for result in keyword_results
-    }
+    keyword_ids = {result["chunk_id"] for result in keyword_results}
 
     # Verify semantic retrieval
     assert vector_ids == expected_ids, (
-        f"Vector search failed for filters={filters}. "
-        f"Expected={expected_ids}, Got={vector_ids}"
+        f"Vector search failed for filters={filters}. Expected={expected_ids}, Got={vector_ids}"
     )
 
     # Verify keyword retrieval
     assert keyword_ids == expected_ids, (
-        f"Keyword search failed for filters={filters}. "
-        f"Expected={expected_ids}, Got={keyword_ids}"
+        f"Keyword search failed for filters={filters}. Expected={expected_ids}, Got={keyword_ids}"
     )

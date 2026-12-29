@@ -1,4 +1,3 @@
-
 from sales_assistant.modules.query_understanding.schemas import (
     BusinessEntities,
     QueryUnderstandingRequest,

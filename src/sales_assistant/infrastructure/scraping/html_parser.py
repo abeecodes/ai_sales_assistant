@@ -1,4 +1,3 @@
-
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup, Tag
@@ -41,12 +40,14 @@ def extract_table(table: Tag) -> dict:
         cells = []
 
         for cell in tr.find_all(["th", "td"], recursive=False):
-            cells.append({
-                "text": clean_text(cell),
-                "type": cell.name,
-                "colspan": int(cell.get("colspan", 1)),
-                "rowspan": int(cell.get("rowspan", 1)),
-            })
+            cells.append(
+                {
+                    "text": clean_text(cell),
+                    "type": cell.name,
+                    "colspan": int(cell.get("colspan", 1)),
+                    "rowspan": int(cell.get("rowspan", 1)),
+                }
+            )
 
         if cells:
             rows.append(cells)
@@ -82,13 +83,7 @@ def parse_html(html: str, page_url: str = "") -> dict:
 
     title = clean_text(soup.title) if soup.title else ""
 
-    main = (
-        soup.find("main")
-        or soup.find("article")
-        or soup.find(id="content")
-        or soup.body
-        or soup
-    )
+    main = soup.find("main") or soup.find("article") or soup.find(id="content") or soup.body or soup
 
     headings = []
     blocks = []
@@ -111,48 +106,55 @@ def parse_html(html: str, page_url: str = "") -> dict:
                 if heading_text:
                     level = int(tag[1])
 
-                    headings.append({
-                        "level": level,
-                        "text": heading_text,
-                    })
+                    headings.append(
+                        {
+                            "level": level,
+                            "text": heading_text,
+                        }
+                    )
 
-                    section_path = [
-                        item for item in section_path
-                        if item["level"] < level
-                    ]
+                    section_path = [item for item in section_path if item["level"] < level]
 
-                    section_path.append({
-                        "level": level,
-                        "text": heading_text,
-                    })
+                    section_path.append(
+                        {
+                            "level": level,
+                            "text": heading_text,
+                        }
+                    )
 
-                    blocks.append({
-                        "type": "heading",
-                        "level": level,
-                        "text": heading_text,
-                        "section": list(section_path),
-                    })
+                    blocks.append(
+                        {
+                            "type": "heading",
+                            "level": level,
+                            "text": heading_text,
+                            "section": list(section_path),
+                        }
+                    )
 
             elif tag == "p":
                 paragraph = clean_text(child)
 
                 if paragraph:
-                    blocks.append({
-                        "type": "paragraph",
-                        "text": paragraph,
-                        "section": list(section_path),
-                    })
+                    blocks.append(
+                        {
+                            "type": "paragraph",
+                            "text": paragraph,
+                            "section": list(section_path),
+                        }
+                    )
 
             elif tag in {"ul", "ol"}:
                 result = extract_list(child)
 
                 if result["items"]:
-                    blocks.append({
-                        "type": "list",
-                        "list_type": result["list_type"],
-                        "items": result["items"],
-                        "section": list(section_path),
-                    })
+                    blocks.append(
+                        {
+                            "type": "list",
+                            "list_type": result["list_type"],
+                            "items": result["items"],
+                            "section": list(section_path),
+                        }
+                    )
 
             elif tag == "table":
                 result = extract_table(child)
@@ -160,11 +162,13 @@ def parse_html(html: str, page_url: str = "") -> dict:
                 if result["rows"]:
                     tables.append(result)
 
-                    blocks.append({
-                        "type": "table",
-                        **result,
-                        "section": list(section_path),
-                    })
+                    blocks.append(
+                        {
+                            "type": "table",
+                            **result,
+                            "section": list(section_path),
+                        }
+                    )
 
             else:
                 walk(child, section_path)
@@ -188,10 +192,12 @@ def parse_html(html: str, page_url: str = "") -> dict:
 
         seen_urls.add(url)
 
-        links.append({
-            "text": clean_text(anchor),
-            "url": url,
-        })
+        links.append(
+            {
+                "text": clean_text(anchor),
+                "url": url,
+            }
+        )
 
     text_parts = []
 
@@ -201,9 +207,7 @@ def parse_html(html: str, page_url: str = "") -> dict:
                 text_parts.append(block["caption"])
 
             for row in block["rows"]:
-                text_parts.append(
-                    " | ".join(cell["text"] for cell in row)
-                )
+                text_parts.append(" | ".join(cell["text"] for cell in row))
 
         elif block["type"] == "list":
             text_parts.extend(block["items"])

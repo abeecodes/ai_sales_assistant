@@ -1,4 +1,3 @@
-
 from urllib.parse import parse_qsl, urlsplit
 
 from bs4 import BeautifulSoup
@@ -51,10 +50,7 @@ def discover_internal_links(
         if any(part in path for part in EXCLUDED_PATH_PARTS):
             continue
 
-        query_keys = {
-            key.lower()
-            for key, _ in parse_qsl(parsed.query)
-        }
+        query_keys = {key.lower() for key, _ in parse_qsl(parsed.query)}
 
         if query_keys.intersection(EXCLUDED_QUERY_KEYS):
             continue

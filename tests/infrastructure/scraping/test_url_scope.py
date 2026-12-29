@@ -1,4 +1,3 @@
-
 import pytest
 
 from sales_assistant.infrastructure.scraping.url_scope import (

@@ -1,4 +1,3 @@
-
 import pytest
 from sqlalchemy import func, select
 
@@ -33,7 +32,6 @@ SAMPLE_HTML = """
 
 
 class MockCrawler:
-
     def __init__(self, pages=None):
         self.pages = pages or []
 
@@ -68,9 +66,11 @@ async def test_pipeline_ingests_pages(db_session_factory):
 
     url = "https://www.inzone.ae/test-page"
 
-    crawler = MockCrawler([
-        make_page(url),
-    ])
+    crawler = MockCrawler(
+        [
+            make_page(url),
+        ]
+    )
 
     pipeline = IngestionPipeline(
         session_factory=db_session_factory,
@@ -85,22 +85,13 @@ async def test_pipeline_ingests_pages(db_session_factory):
     assert result["failed_pages"] == 0
 
     async with db_session_factory() as session:
+        source_count = await session.scalar(select(func.count()).select_from(WebsiteSource))
 
-        source_count = await session.scalar(
-            select(func.count()).select_from(WebsiteSource)
-        )
+        page_count = await session.scalar(select(func.count()).select_from(WebsitePage))
 
-        page_count = await session.scalar(
-            select(func.count()).select_from(WebsitePage)
-        )
+        document_count = await session.scalar(select(func.count()).select_from(Document))
 
-        document_count = await session.scalar(
-            select(func.count()).select_from(Document)
-        )
-
-        version_count = await session.scalar(
-            select(func.count()).select_from(DocumentVersion)
-        )
+        version_count = await session.scalar(select(func.count()).select_from(DocumentVersion))
 
     assert source_count == 1
     assert page_count == 1
@@ -115,9 +106,11 @@ async def test_pipeline_rerun_does_not_duplicate_versions(
 
     url = "https://www.inzone.ae/test-page"
 
-    crawler = MockCrawler([
-        make_page(url),
-    ])
+    crawler = MockCrawler(
+        [
+            make_page(url),
+        ]
+    )
 
     pipeline = IngestionPipeline(
         session_factory=db_session_factory,
@@ -132,10 +125,7 @@ async def test_pipeline_rerun_does_not_duplicate_versions(
     assert second_result["unchanged_pages"] == 1
 
     async with db_session_factory() as session:
-
-        version_count = await session.scalar(
-            select(func.count()).select_from(DocumentVersion)
-        )
+        version_count = await session.scalar(select(func.count()).select_from(DocumentVersion))
 
     assert version_count == 1
 
@@ -148,10 +138,12 @@ async def test_pipeline_continues_after_page_failure(
     valid_url = "https://www.inzone.ae/valid-page"
     invalid_url = "https://www.inzone.ae/empty-page"
 
-    crawler = MockCrawler([
-        make_page(invalid_url, html=""),
-        make_page(valid_url),
-    ])
+    crawler = MockCrawler(
+        [
+            make_page(invalid_url, html=""),
+            make_page(valid_url),
+        ]
+    )
 
     pipeline = IngestionPipeline(
         session_factory=db_session_factory,
@@ -165,17 +157,9 @@ async def test_pipeline_continues_after_page_failure(
     assert result["versions_created"] == 1
 
     async with db_session_factory() as session:
+        pages = (await session.execute(select(WebsitePage))).scalars().all()
 
-        pages = (
-            await session.execute(
-                select(WebsitePage)
-            )
-        ).scalars().all()
-
-    statuses = {
-        page.url: page.crawl_status
-        for page in pages
-    }
+    statuses = {page.url: page.crawl_status for page in pages}
 
     assert statuses[invalid_url] == "failed"
     assert statuses[valid_url] == "completed"

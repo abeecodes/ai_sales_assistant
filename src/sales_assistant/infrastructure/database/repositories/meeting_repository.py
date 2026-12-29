@@ -1,4 +1,3 @@
-
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -93,9 +92,7 @@ class MeetingRepository:
         meeting_id: UUID,
     ) -> Meeting | None:
 
-        result = await self.session.execute(
-            select(Meeting).where(Meeting.id == meeting_id)
-        )
+        result = await self.session.execute(select(Meeting).where(Meeting.id == meeting_id))
 
         return result.scalar_one_or_none()
 
@@ -118,9 +115,7 @@ class MeetingRepository:
     ) -> list[Meeting]:
 
         result = await self.session.execute(
-            select(Meeting)
-            .where(Meeting.lead_id == lead_id)
-            .order_by(Meeting.created_at.desc())
+            select(Meeting).where(Meeting.lead_id == lead_id).order_by(Meeting.created_at.desc())
         )
 
         return list(result.scalars().all())
@@ -167,9 +162,7 @@ class MeetingRepository:
             raise ValueError("Limit must be greater than zero.")
 
         result = await self.session.execute(
-            select(Meeting)
-            .order_by(Meeting.created_at.desc())
-            .limit(limit)
+            select(Meeting).order_by(Meeting.created_at.desc()).limit(limit)
         )
 
         return list(result.scalars().all())
@@ -187,9 +180,7 @@ class MeetingRepository:
         invalid_fields = set(updates) - self.ALLOWED_UPDATE_FIELDS
 
         if invalid_fields:
-            raise ValueError(
-                f"Invalid meeting update fields: {sorted(invalid_fields)}"
-            )
+            raise ValueError(f"Invalid meeting update fields: {sorted(invalid_fields)}")
 
         meeting = await self.get_by_id(meeting_id)
 
@@ -259,17 +250,13 @@ class MeetingRepository:
     def _validate_status(cls, status: str) -> None:
 
         if status not in cls.VALID_STATUSES:
-            raise ValueError(
-                f"Invalid meeting status: {status}"
-            )
+            raise ValueError(f"Invalid meeting status: {status}")
 
     @classmethod
     def _validate_method(cls, method: str) -> None:
 
         if method not in cls.VALID_METHODS:
-            raise ValueError(
-                f"Invalid meeting method: {method}"
-            )
+            raise ValueError(f"Invalid meeting method: {method}")
 
     @staticmethod
     def _validate_duration(duration: int) -> None:
@@ -278,6 +265,4 @@ class MeetingRepository:
             raise ValueError("Meeting duration must be an integer.")
 
         if not 15 <= duration <= 240:
-            raise ValueError(
-                "Meeting duration must be between 15 and 240 minutes."
-            )
+            raise ValueError("Meeting duration must be between 15 and 240 minutes.")

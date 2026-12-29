@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -101,9 +100,7 @@ async def test_customer_acceptance_creates_meeting(
     persisted = await db_session.get(Meeting, meeting.id)
 
     assert persisted is not None
-    assert persisted.customer_notes == (
-        "Discuss mainland company formation."
-    )
+    assert persisted.customer_notes == ("Discuss mainland company formation.")
 
 
 @pytest.mark.asyncio
@@ -148,14 +145,12 @@ async def test_duplicate_active_meeting_request_is_rejected(
 ):
     customer, lead, conversation = sales_context
 
-    first_meeting = (
-        await meeting_handoff_service.request_sales_consultation(
-            conversation_id=conversation.id,
-            customer_id=customer.id,
-            lead_id=lead.id,
-            preferred_datetime=future_meeting_datetime(),
-            meeting_method="google_meet",
-        )
+    first_meeting = await meeting_handoff_service.request_sales_consultation(
+        conversation_id=conversation.id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=future_meeting_datetime(),
+        meeting_method="google_meet",
     )
 
     await db_session.commit()
@@ -173,9 +168,7 @@ async def test_duplicate_active_meeting_request_is_rejected(
         )
 
     result = await db_session.execute(
-        select(func.count())
-        .select_from(Meeting)
-        .where(Meeting.conversation_id == conversation.id)
+        select(func.count()).select_from(Meeting).where(Meeting.conversation_id == conversation.id)
     )
 
     assert result.scalar_one() == 1
@@ -195,14 +188,12 @@ async def test_new_meeting_can_be_requested_after_cancellation(
 ):
     customer, lead, conversation = sales_context
 
-    first_meeting = (
-        await meeting_handoff_service.request_sales_consultation(
-            conversation_id=conversation.id,
-            customer_id=customer.id,
-            lead_id=lead.id,
-            preferred_datetime=future_meeting_datetime(),
-            meeting_method="google_meet",
-        )
+    first_meeting = await meeting_handoff_service.request_sales_consultation(
+        conversation_id=conversation.id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=future_meeting_datetime(),
+        meeting_method="google_meet",
     )
 
     await db_session.commit()
@@ -210,14 +201,12 @@ async def test_new_meeting_can_be_requested_after_cancellation(
     first_meeting.status = "cancelled"
     await db_session.commit()
 
-    second_meeting = (
-        await meeting_handoff_service.request_sales_consultation(
-            conversation_id=conversation.id,
-            customer_id=customer.id,
-            lead_id=lead.id,
-            preferred_datetime=future_meeting_datetime(),
-            meeting_method="phone",
-        )
+    second_meeting = await meeting_handoff_service.request_sales_consultation(
+        conversation_id=conversation.id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=future_meeting_datetime(),
+        meeting_method="phone",
     )
 
     await db_session.commit()
@@ -227,9 +216,7 @@ async def test_new_meeting_can_be_requested_after_cancellation(
     assert second_meeting.meeting_method == "phone"
 
     result = await db_session.execute(
-        select(func.count())
-        .select_from(Meeting)
-        .where(Meeting.conversation_id == conversation.id)
+        select(func.count()).select_from(Meeting).where(Meeting.conversation_id == conversation.id)
     )
 
     assert result.scalar_one() == 2
@@ -264,9 +251,7 @@ async def test_meeting_cannot_be_requested_for_inactive_conversation(
         )
 
     result = await db_session.execute(
-        select(func.count())
-        .select_from(Meeting)
-        .where(Meeting.conversation_id == conversation.id)
+        select(func.count()).select_from(Meeting).where(Meeting.conversation_id == conversation.id)
     )
 
     assert result.scalar_one() == 0

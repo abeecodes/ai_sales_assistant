@@ -1,4 +1,3 @@
-
 from urllib.parse import urlsplit
 
 from .domain_validator import DomainValidator
@@ -23,10 +22,7 @@ def discover_pdf_links(
         except ValueError:
             continue
 
-        if (
-            validator.is_allowed(normalized)
-            and is_pdf_url(normalized)
-        ):
+        if validator.is_allowed(normalized) and is_pdf_url(normalized):
             pdf_urls.add(normalized)
 
     return sorted(pdf_urls)

@@ -9,7 +9,9 @@ from sales_assistant.modules.conversation.schemas import (
 )
 from sales_assistant.modules.conversation.service import ConversationService
 from sales_assistant.modules.generation.schemas import GenerationResponse
-
+from sales_assistant.modules.conversation.meeting_intent_schemas import (
+    MeetingIntentData,
+)
 
 class MockQualificationExtractor:
     def __init__(self, qualifications=None, should_fail=False):
@@ -37,6 +39,7 @@ class MockQualificationExtractor:
 
     async def close(self):
         pass
+
 
 class MockCustomerInformationExtractor:
     def __init__(self, information=None, should_fail=False):
@@ -133,11 +136,50 @@ class MockRedisConversationRepository:
 
         self.memory.qualifications.append(qualification)
         return self.memory
+    async def save_memory_if_absent(self, memory):
+        self._check_failure()
 
+        if self.memory is not None:
+            return False
+
+        self.memory = memory
+        self.save_calls += 1
+        return True
+    async def replace_memory_if_unchanged(
+        self,
+        conversation_id,
+        expected_memory,
+        replacement_memory,
+    ):
+        self._check_failure()
+
+        if self.memory != expected_memory:
+            return False
+
+        self.memory = replacement_memory
+        self.save_calls += 1
+
+        return True
+
+class MockMeetingIntentExtractor:
+    """Prevents real LLM calls during ConversationService tests."""
+
+    async def extract(
+        self,
+        latest_message: str,
+        history=None,
+    ) -> MeetingIntentData:
+        return MeetingIntentData(
+            intent="none",
+            confidence_score=1.0,
+        )
+
+    async def close(self) -> None:
+        pass
 
 @pytest.mark.asyncio
 async def test_start_conversation(db_session):
-    
+
     service = ConversationService(
         session=db_session,
         qualification_extractor=MockQualificationExtractor(),
@@ -965,3 +1007,11 @@ async def test_audit_failure_rolls_back_qualification_update(db_session, monkeyp
     )
 
     assert len(history) == 0
+
+@pytest.fixture(autouse=True)
+def mock_meeting_intent_extractor(monkeypatch):
+    monkeypatch.setattr(
+        "sales_assistant.modules.conversation.service.MeetingIntentExtractor",
+        MockMeetingIntentExtractor,
+    )
+    

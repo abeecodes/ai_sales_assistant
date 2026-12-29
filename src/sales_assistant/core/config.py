@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 
 from pydantic import Field
@@ -29,7 +28,7 @@ class Settings(BaseSettings):
     postgres_user: str = "app_user"
     postgres_password: str
 
-   # Redis
+    # Redis
     redis_url: str = "redis://localhost:6379/0"
     redis_conversation_ttl_seconds: int = Field(
         default=86400,
@@ -54,7 +53,7 @@ class Settings(BaseSettings):
     embedding_device: str = "cpu"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimensions: int = 384
-    embedding_batch_size: int =32
+    embedding_batch_size: int = 32
 
     # Text chunking
     chunk_size: int = 500

@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -29,9 +28,7 @@ def sample_meeting():
         id=uuid4(),
         customer_id=uuid4(),
         meeting_method="google_meet",
-        preferred_datetime=datetime(
-            2027, 1, 10, 10, 0, tzinfo=UTC
-        ),
+        preferred_datetime=datetime(2027, 1, 10, 10, 0, tzinfo=UTC),
         timezone="Asia/Dubai",
         duration_minutes=30,
         status="requested",
@@ -42,9 +39,7 @@ def sample_meeting():
 @pytest.mark.asyncio
 async def test_create_meeting(repository, session):
     customer_id = uuid4()
-    preferred_datetime = datetime(
-        2027, 1, 10, 10, 0, tzinfo=UTC
-    )
+    preferred_datetime = datetime(2027, 1, 10, 10, 0, tzinfo=UTC)
 
     meeting = await repository.create(
         customer_id=customer_id,
@@ -122,9 +117,7 @@ async def test_get_by_customer(repository, session, sample_meeting):
     result.scalars.return_value.all.return_value = [sample_meeting]
     session.execute.return_value = result
 
-    meetings = await repository.get_by_customer(
-        sample_meeting.customer_id
-    )
+    meetings = await repository.get_by_customer(sample_meeting.customer_id)
 
     assert meetings == [sample_meeting]
 

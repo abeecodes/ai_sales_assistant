@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -15,9 +14,7 @@ from sales_assistant.modules.ingestion.chunking_service import (
 def create_service(session_factory=None):
     """Create a service with lightweight mocked dependencies."""
 
-    tokenizer = SimpleNamespace(
-        name_or_path="sentence-transformers/all-MiniLM-L6-v2"
-    )
+    tokenizer = SimpleNamespace(name_or_path="sentence-transformers/all-MiniLM-L6-v2")
 
     chunker = MagicMock()
     chunker.chunk_size = 500
@@ -25,9 +22,7 @@ def create_service(session_factory=None):
     chunker.tokenizer = tokenizer
 
     embedding_provider = MagicMock()
-    embedding_provider.model_name = (
-        "sentence-transformers/all-MiniLM-L6-v2"
-    )
+    embedding_provider.model_name = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_provider.dimensions = 384
 
     return DocumentChunkingService(
@@ -48,7 +43,6 @@ def create_session_factory(session):
     return factory
 
 
-
 @pytest.mark.asyncio
 async def test_document_version_not_found():
     session = MagicMock()
@@ -63,9 +57,7 @@ async def test_document_version_not_found():
 
     session.execute = AsyncMock(return_value=result)
 
-    service = create_service(
-        session_factory=create_session_factory(session)
-    )
+    service = create_service(session_factory=create_session_factory(session))
 
     with pytest.raises(
         ValueError,

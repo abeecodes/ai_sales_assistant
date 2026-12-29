@@ -1,5 +1,3 @@
-
-
 from sales_assistant.core.config import settings
 from sales_assistant.infrastructure.llm.base import (
     BaseLLMProvider,
@@ -13,7 +11,6 @@ from sales_assistant.infrastructure.llm.groq_provider import (
 
 
 class LLMProviderFactory:
-
     _providers: dict[str, type[BaseLLMProvider]] = {
         "groq": GroqProvider,
     }
@@ -31,9 +28,7 @@ class LLMProviderFactory:
             raise ValueError("Provider name cannot be empty.")
 
         if not issubclass(provider_class, BaseLLMProvider):
-            raise TypeError(
-                "Provider must inherit from BaseLLMProvider."
-            )
+            raise TypeError("Provider must inherit from BaseLLMProvider.")
 
         cls._providers[normalized_name] = provider_class
 
@@ -43,9 +38,7 @@ class LLMProviderFactory:
         provider_name: str | None = None,
     ) -> BaseLLMProvider:
 
-        name = (
-            provider_name or settings.llm_provider
-        ).strip().lower()
+        name = (provider_name or settings.llm_provider).strip().lower()
 
         provider_class = cls._providers.get(name)
 
@@ -53,8 +46,7 @@ class LLMProviderFactory:
             available = ", ".join(sorted(cls._providers))
 
             raise UnsupportedLLMProviderError(
-                f"Unsupported LLM provider: {name}. "
-                f"Available providers: {available}"
+                f"Unsupported LLM provider: {name}. Available providers: {available}"
             )
 
         return provider_class()

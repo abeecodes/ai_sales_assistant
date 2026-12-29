@@ -1,5 +1,3 @@
-
-
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import StatementError
@@ -108,7 +106,6 @@ async def test_unchanged_content_does_not_create_new_version(
     assert version_count == 1
 
 
-
 @pytest.mark.asyncio
 async def test_changed_content_creates_new_version(db_session: AsyncSession):
     page = await create_test_page(db_session)
@@ -156,6 +153,7 @@ async def test_changed_content_creates_new_version(db_session: AsyncSession):
     )
 
     assert version_count == 2
+
 
 @pytest.mark.asyncio
 async def test_failed_http_response_preserves_existing_version(

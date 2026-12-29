@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import re
@@ -84,11 +83,7 @@ class PageValidationResult:
 def is_archive_url(url: str) -> bool:
     path = urlsplit(url).path.casefold()
 
-    segments = {
-        segment
-        for segment in path.split("/")
-        if segment
-    }
+    segments = {segment for segment in path.split("/") if segment}
 
     return bool(segments.intersection(ARCHIVE_PATH_SEGMENTS))
 
@@ -107,20 +102,22 @@ def _extract_main_content(html: str) -> str:
     """
     soup = BeautifulSoup(html or "", "html.parser")
 
-    for element in soup([
-        "script",
-        "style",
-        "noscript",
-        "svg",
-        "nav",
-        "footer",
-        "header",
-        "form",
-        "button",
-        "input",
-        "select",
-        "textarea",
-    ]):
+    for element in soup(
+        [
+            "script",
+            "style",
+            "noscript",
+            "svg",
+            "nav",
+            "footer",
+            "header",
+            "form",
+            "button",
+            "input",
+            "select",
+            "textarea",
+        ]
+    ):
         element.decompose()
 
     for element in soup.select(
@@ -150,14 +147,7 @@ def _extract_main_content(html: str) -> str:
 def _extract_form_controls(html: str) -> int:
     soup = BeautifulSoup(html or "", "html.parser")
 
-    return len(
-        soup.select(
-            "form input, "
-            "form select, "
-            "form textarea, "
-            "form button"
-        )
-    )
+    return len(soup.select("form input, form select, form textarea, form button"))
 
 
 def _extract_form_count(html: str) -> int:
@@ -168,22 +158,13 @@ def _extract_form_count(html: str) -> int:
 def _has_form_intent(text: str, title: str) -> bool:
     combined = f"{title} {text}".casefold()
 
-    return any(
-        phrase in combined
-        for phrase in FORM_INTENT_PHRASES
-    )
+    return any(phrase in combined for phrase in FORM_INTENT_PHRASES)
 
 
 def _is_interaction_path(url: str) -> bool:
     path_text = urlsplit(url).path
 
-    path_text = (
-        path_text
-        .replace("-", " ")
-        .replace("_", " ")
-        .replace("/", " ")
-        .casefold()
-    )
+    path_text = path_text.replace("-", " ").replace("_", " ").replace("/", " ").casefold()
 
     words = set(path_text.split())
 
@@ -200,29 +181,20 @@ def contains_not_found_indicator(
     """
     soup = BeautifulSoup(html or "", "html.parser")
 
-    html_title = (
-        soup.title.get_text(" ", strip=True)
-        if soup.title
-        else ""
-    )
+    html_title = soup.title.get_text(" ", strip=True) if soup.title else ""
 
-    body_text = (
-        soup.body.get_text(" ", strip=True)
-        if soup.body
-        else soup.get_text(" ", strip=True)
-    )
+    body_text = soup.body.get_text(" ", strip=True) if soup.body else soup.get_text(" ", strip=True)
 
-    combined = " ".join([
-        html_title,
-        title or "",
-        body_text,
-        extracted_text or "",
-    ]).casefold()
+    combined = " ".join(
+        [
+            html_title,
+            title or "",
+            body_text,
+            extracted_text or "",
+        ]
+    ).casefold()
 
-    return any(
-        indicator in combined
-        for indicator in NOT_FOUND_INDICATORS
-    )
+    return any(indicator in combined for indicator in NOT_FOUND_INDICATORS)
 
 
 def is_standalone_form_page(
@@ -245,12 +217,16 @@ def is_standalone_form_page(
         return False
 
     form_control_count = sum(
-        len(form.find_all([
-            "input",
-            "select",
-            "textarea",
-            "button",
-        ]))
+        len(
+            form.find_all(
+                [
+                    "input",
+                    "select",
+                    "textarea",
+                    "button",
+                ]
+            )
+        )
         for form in forms
     )
 
@@ -269,22 +245,18 @@ def is_standalone_form_page(
 
     # Include title and headings when identifying form-oriented pages.
     headings = " ".join(
-        heading.get_text(" ", strip=True)
-        for heading in soup.find_all(["h1", "h2", "h3"])
+        heading.get_text(" ", strip=True) for heading in soup.find_all(["h1", "h2", "h3"])
     )
 
-    page_identity = " ".join([
-        urlsplit(url).path,
-        title or "",
-        headings,
-    ]).casefold()
+    page_identity = " ".join(
+        [
+            urlsplit(url).path,
+            title or "",
+            headings,
+        ]
+    ).casefold()
 
-    page_identity = (
-        page_identity
-        .replace("-", " ")
-        .replace("_", " ")
-        .replace("/", " ")
-    )
+    page_identity = page_identity.replace("-", " ").replace("_", " ").replace("/", " ")
 
     has_form_intent = _has_form_intent(
         page_identity,
@@ -293,20 +265,13 @@ def is_standalone_form_page(
 
     # Generic form titles such as Business Registration Form
     # are also recognized.
-    title_or_heading_indicates_form = (
-        "form" in page_identity
-        or "application" in page_identity
-    )
+    title_or_heading_indicates_form = "form" in page_identity or "application" in page_identity
 
     # Contact, enquiry and similar pages need multiple controls
     # and very little explanatory content.
     is_interaction_page = _is_interaction_path(url)
 
-    return (
-        has_form_intent
-        or title_or_heading_indicates_form
-        or is_interaction_page
-    )
+    return has_form_intent or title_or_heading_indicates_form or is_interaction_page
 
 
 def validate_html_page(
@@ -331,11 +296,7 @@ def validate_html_page(
 
     # 1. HTTP status validation.
     if not 200 <= http_status < 300:
-        reason = (
-            "broken_archive_page"
-            if archive and http_status == 404
-            else "http_status_error"
-        )
+        reason = "broken_archive_page" if archive and http_status == 404 else "http_status_error"
 
         return PageValidationResult(
             is_valid=False,
@@ -359,11 +320,7 @@ def validate_html_page(
         extracted_text=extracted_text,
         title=title,
     ):
-        reason = (
-            "broken_archive_page"
-            if archive
-            else "page_not_found_indicator"
-        )
+        reason = "broken_archive_page" if archive else "page_not_found_indicator"
 
         return PageValidationResult(
             is_valid=False,

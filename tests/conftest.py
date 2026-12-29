@@ -1,5 +1,3 @@
-
-
 import hashlib
 
 import pytest_asyncio
@@ -40,7 +38,6 @@ def get_test_database_url() -> URL:
     )
 
 
-
 @pytest_asyncio.fixture
 async def db_session_factory():
     """Create an isolated test database session factory."""
@@ -48,9 +45,7 @@ async def db_session_factory():
     database_url = get_test_database_url()
 
     if database_url.database != TEST_DATABASE_NAME:
-        raise RuntimeError(
-            "Refusing to run tests against a non-test database."
-        )
+        raise RuntimeError("Refusing to run tests against a non-test database.")
 
     engine = create_async_engine(
         database_url,
@@ -85,10 +80,12 @@ async def db_session(db_session_factory):
     async with db_session_factory() as session:
         yield session
 
+
 @pytest_asyncio.fixture
 async def integration_db(db_session_factory):
     """Expose the isolated test database session factory."""
     return db_session_factory
+
 
 @pytest_asyncio.fixture
 async def seed_document_version(integration_db):
@@ -98,9 +95,7 @@ async def seed_document_version(integration_db):
         cleaned_content: str,
         title: str = "Test Mainland Company Formation",
     ):
-        content_hash = hashlib.sha256(
-            cleaned_content.encode("utf-8")
-        ).hexdigest()
+        content_hash = hashlib.sha256(cleaned_content.encode("utf-8")).hexdigest()
 
         async with integration_db() as session:
             source = WebsiteSource(
@@ -162,9 +157,7 @@ async def seed_new_document_version(integration_db):
         document_id,
         cleaned_content: str,
     ):
-        content_hash = hashlib.sha256(
-            cleaned_content.encode("utf-8")
-        ).hexdigest()
+        content_hash = hashlib.sha256(cleaned_content.encode("utf-8")).hexdigest()
 
         async with integration_db() as session:
             document = await session.get(
@@ -174,13 +167,10 @@ async def seed_new_document_version(integration_db):
             )
 
             if document is None:
-                raise ValueError(
-                    f"Document not found: {document_id}"
-                )
+                raise ValueError(f"Document not found: {document_id}")
 
             result = await session.execute(
-                select(func.max(DocumentVersion.version_number))
-                .where(
+                select(func.max(DocumentVersion.version_number)).where(
                     DocumentVersion.document_id == document_id
                 )
             )

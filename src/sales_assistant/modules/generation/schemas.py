@@ -27,6 +27,7 @@ class GenerationRequest(BaseModel):
     temperature: float = Field(default=0.2, ge=0.0, le=2.0)
 
     max_tokens: int = Field(default=1024, ge=1)
+
     @field_validator("query")
     @classmethod
     def validate_query(cls, value: str) -> str:
@@ -36,6 +37,7 @@ class GenerationRequest(BaseModel):
             raise ValueError("Query cannot be empty or whitespace only.")
 
         return value
+
     def to_retrieval_request(self) -> RetrievalRequest:
         return RetrievalRequest(
             query=self.query,

@@ -1,4 +1,3 @@
-
 import json
 import re
 import unicodedata
@@ -60,9 +59,7 @@ def normalize_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
             normalized = {
                 **block,
                 "items": [
-                    normalize_text(item)
-                    for item in block.get("items", [])
-                    if normalize_text(item)
+                    normalize_text(item) for item in block.get("items", []) if normalize_text(item)
                 ],
             }
 
@@ -73,21 +70,19 @@ def normalize_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 normalized_row = []
 
                 for cell in row:
-                    normalized_row.append({
-                        **cell,
-                        "text": normalize_text(
-                            cell.get("text", "")
-                        ),
-                    })
+                    normalized_row.append(
+                        {
+                            **cell,
+                            "text": normalize_text(cell.get("text", "")),
+                        }
+                    )
 
                 if normalized_row:
                     rows.append(normalized_row)
 
             normalized = {
                 **block,
-                "caption": normalize_text(
-                    block.get("caption", "")
-                ),
+                "caption": normalize_text(block.get("caption", "")),
                 "rows": rows,
             }
 
@@ -131,10 +126,7 @@ def build_cleaned_content(
             parts.append(block.get("text", ""))
 
         elif block_type == "list":
-            parts.extend(
-                f"- {item}"
-                for item in block.get("items", [])
-            )
+            parts.extend(f"- {item}" for item in block.get("items", []))
 
         elif block_type == "table":
             caption = block.get("caption", "")
@@ -143,11 +135,6 @@ def build_cleaned_content(
                 parts.append(caption)
 
             for row in block.get("rows", []):
-                parts.append(
-                    " | ".join(
-                        cell.get("text", "")
-                        for cell in row
-                    )
-                )
+                parts.append(" | ".join(cell.get("text", "") for cell in row))
 
     return normalize_text("\n".join(parts))

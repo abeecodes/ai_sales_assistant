@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from typing import Any
@@ -37,7 +36,6 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 
 class IngestionPipeline:
-
     def __init__(
         self,
         session_factory: SessionFactory,
@@ -55,16 +53,13 @@ class IngestionPipeline:
             )
         )
 
-    
     async def get_or_create_source(self) -> UUID:
         """Retrieve or create the primary website source."""
 
         parsed_url = urlsplit(settings.source_website_url)
 
         if not parsed_url.scheme or not parsed_url.netloc:
-            raise ValueError(
-                "SOURCE_WEBSITE_URL must be an absolute URL."
-            )
+            raise ValueError("SOURCE_WEBSITE_URL must be an absolute URL.")
 
         base_url = f"{parsed_url.scheme}://{parsed_url.netloc}/"
 
@@ -76,11 +71,8 @@ class IngestionPipeline:
 
         async with self.session_factory() as session:
             async with session.begin():
-
                 result = await session.execute(
-                    select(WebsiteSource).where(
-                        WebsiteSource.source_slot == "primary"
-                    )
+                    select(WebsiteSource).where(WebsiteSource.source_slot == "primary")
                 )
 
                 source = result.scalar_one_or_none()
@@ -118,7 +110,6 @@ class IngestionPipeline:
 
         async with self.session_factory() as session:
             async with session.begin():
-
                 result = await session.execute(
                     select(WebsitePage).where(
                         WebsitePage.source_id == source_id,
@@ -161,7 +152,6 @@ class IngestionPipeline:
 
         async with self.session_factory() as session:
             async with session.begin():
-
                 page = await session.get(WebsitePage, page_id)
 
                 if page is None:
@@ -184,17 +174,13 @@ class IngestionPipeline:
                 select(
                     Document.current_version_id,
                     Document.indexed_version_id,
-                ).where(
-                    Document.id == document_id
-                )
+                ).where(Document.id == document_id)
             )
 
             document_state = result.one_or_none()
 
             if document_state is None:
-                raise ValueError(
-                    f"Document not found: {document_id}"
-                )
+                raise ValueError(f"Document not found: {document_id}")
 
             current_version_id = document_state.current_version_id
             indexed_version_id = document_state.indexed_version_id
@@ -240,7 +226,6 @@ class IngestionPipeline:
 
         # 3. Ingest each HTML page independently.
         for crawled_page in crawl_result["pages"]:
-
             page_url = crawled_page["url"]
             html = crawled_page["html"]
             http_status = crawled_page["status_code"]
@@ -262,7 +247,7 @@ class IngestionPipeline:
                         html=html,
                         http_status=http_status,
                     )
-                
+
                 versioning = ingestion_result.versioning
 
                 result["pages_ingested"] += 1
@@ -285,15 +270,12 @@ class IngestionPipeline:
                 indexed_version_id = None
 
                 if needs_indexing and current_version_id is not None:
-
                     result["pages_pending_indexing"] += 1
 
                     try:
                         # Always process the latest version.
-                        chunking_result = (
-                            await self.chunking_service.process_document_version(
-                                current_version_id
-                            )
+                        chunking_result = await self.chunking_service.process_document_version(
+                            current_version_id
                         )
 
                         chunks_created = chunking_result.chunks_created
@@ -310,16 +292,17 @@ class IngestionPipeline:
                         indexed_version_id = str(current_version_id)
 
                     except Exception as indexing_exc:
-
                         indexing_status = "failed"
 
                         result["indexing_failures"] += 1
 
-                        result["errors"].append({
-                            "url": page_url,
-                            "stage": "indexing",
-                            "error": str(indexing_exc),
-                        })
+                        result["errors"].append(
+                            {
+                                "url": page_url,
+                                "stage": "indexing",
+                                "error": str(indexing_exc),
+                            }
+                        )
 
                 else:
                     result["pages_already_indexed"] += 1
@@ -331,26 +314,30 @@ class IngestionPipeline:
                 # 5. Record page result.
                 # ---------------------------------------------------------
 
-                result["page_results"].append({
-                    "url": page_url,
-                    "status": "completed",
-                    "indexing_status": indexing_status,
-                    "title": ingestion_result.title,
-                    "document_id": str(versioning.document_id),
-                    "version_id": str(versioning.version_id),
-                    "indexed_version_id": indexed_version_id,
-                    "version_number": versioning.version_number,
-                    "content_changed": versioning.content_changed,
-                    "chunks_created": chunks_created,
-                })
+                result["page_results"].append(
+                    {
+                        "url": page_url,
+                        "status": "completed",
+                        "indexing_status": indexing_status,
+                        "title": ingestion_result.title,
+                        "document_id": str(versioning.document_id),
+                        "version_id": str(versioning.version_id),
+                        "indexed_version_id": indexed_version_id,
+                        "version_number": versioning.version_number,
+                        "content_changed": versioning.content_changed,
+                        "chunks_created": chunks_created,
+                    }
+                )
 
             except Exception as exc:
                 result["failed_pages"] += 1
 
-                result["errors"].append({
-                    "url": page_url,
-                    "error": str(exc),
-                })
+                result["errors"].append(
+                    {
+                        "url": page_url,
+                        "error": str(exc),
+                    }
+                )
 
                 if page_id is not None:
                     try:
@@ -360,18 +347,19 @@ class IngestionPipeline:
                             http_status=http_status,
                         )
                     except Exception as status_exc:
-                        result["errors"].append({
-                            "url": page_url,
-                            "error": (
-                                "Could not record failure status: "
-                                f"{status_exc}"
-                            ),
-                        })
+                        result["errors"].append(
+                            {
+                                "url": page_url,
+                                "error": (f"Could not record failure status: {status_exc}"),
+                            }
+                        )
 
-                result["page_results"].append({
-                    "url": page_url,
-                    "status": "failed",
-                    "error": str(exc),
-                })
+                result["page_results"].append(
+                    {
+                        "url": page_url,
+                        "status": "failed",
+                        "error": str(exc),
+                    }
+                )
 
         return result

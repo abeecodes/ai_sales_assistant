@@ -59,7 +59,6 @@ class DocumentChunkingService:
         self.chunker = chunker
         self.embedding_provider = embedding_provider
 
-    
     def _build_processing_profile(
         self,
         metadata_hash: str = "unclassified",
@@ -106,7 +105,6 @@ class DocumentChunkingService:
 
         return generate_content_hash(serialized)
 
-    
     def _generate_metadata_hash(
         self,
         extraction_metadata: dict[str, Any],
@@ -138,7 +136,6 @@ class DocumentChunkingService:
 
         return generate_content_hash(serialized)
 
-
     async def process_document_version(
         self,
         document_version_id: UUID,
@@ -148,7 +145,6 @@ class DocumentChunkingService:
 
         Only the document's latest ingested version can be processed.
         """
-
 
         # ---------------------------------------------------------
         # 1. Read document content.
@@ -175,9 +171,7 @@ class DocumentChunkingService:
             document_data = result.one_or_none()
 
             if document_data is None:
-                raise ValueError(
-                    f"Document version not found: {document_version_id}"
-                )
+                raise ValueError(f"Document version not found: {document_version_id}")
 
             if document_data.current_version_id != document_version_id:
                 raise ValueError(
@@ -187,21 +181,15 @@ class DocumentChunkingService:
 
             document_id = document_data.id
             cleaned_content = document_data.cleaned_content
-            extraction_metadata = (
-                document_data.extraction_metadata or {}
-            )
+            extraction_metadata = document_data.extraction_metadata or {}
             document_title = document_data.title
         # ---------------------------------------------------------
         # Build metadata-aware processing profile.
         # ---------------------------------------------------------
 
-        metadata_hash = self._generate_metadata_hash(
-            extraction_metadata
-        )
+        metadata_hash = self._generate_metadata_hash(extraction_metadata)
 
-        profile = self._build_processing_profile(
-            metadata_hash
-        )
+        profile = self._build_processing_profile(metadata_hash)
 
         profile_hash = self._generate_profile_hash(profile)
 
@@ -225,10 +213,7 @@ class DocumentChunkingService:
         chunks = self.chunker.chunk_text(cleaned_content)
 
         if not chunks:
-            raise ValueError(
-                "Document produced no chunks. "
-                "The document will not be activated."
-            )
+            raise ValueError("Document produced no chunks. The document will not be activated.")
 
         # ---------------------------------------------------------
         # 3. Generate embeddings outside the DB transaction.
@@ -240,9 +225,7 @@ class DocumentChunkingService:
         )
 
         if len(embeddings) != len(chunks):
-            raise ValueError(
-                "Embedding count does not match chunk count."
-            )
+            raise ValueError("Embedding count does not match chunk count.")
 
         embedding_array = np.asarray(
             embeddings,
@@ -256,14 +239,11 @@ class DocumentChunkingService:
 
         if embedding_array.shape != expected_shape:
             raise ValueError(
-                f"Invalid embedding shape: {embedding_array.shape}; "
-                f"expected {expected_shape}."
+                f"Invalid embedding shape: {embedding_array.shape}; expected {expected_shape}."
             )
 
         if not np.isfinite(embedding_array).all():
-            raise ValueError(
-                "Embeddings contain NaN or infinite values."
-            )
+            raise ValueError("Embeddings contain NaN or infinite values.")
 
         source_url = extraction_metadata.get("source_url")
 
@@ -293,14 +273,11 @@ class DocumentChunkingService:
                         "chunk_index": chunk.chunk_index,
                         "chunk_size": self.chunker.chunk_size,
                         "chunk_overlap": self.chunker.chunk_overlap,
-
                         # Business metadata inherited from the page.
                         "business_metadata": business_metadata,
-
                         # Metadata classifier information.
                         "metadata_provenance": metadata_provenance,
                         "metadata_hash": metadata_hash,
-
                         # Processing information.
                         "processing_profile_hash": profile_hash,
                         "embedding_model": self.embedding_provider.model_name,
@@ -315,19 +292,14 @@ class DocumentChunkingService:
 
         async with self.session_factory() as session:
             async with session.begin():
-
                 # Lock the document so concurrent processing cannot
                 # activate competing versions for the same document.
                 document = await session.scalar(
-                    select(Document)
-                    .where(Document.id == document_id)
-                    .with_for_update()
+                    select(Document).where(Document.id == document_id).with_for_update()
                 )
 
                 if document is None:
-                    raise ValueError(
-                        f"Document no longer exists: {document_id}"
-                    )
+                    raise ValueError(f"Document no longer exists: {document_id}")
 
                 # Recheck freshness after embedding generation.
                 if document.current_version_id != document_version_id:
@@ -340,8 +312,7 @@ class DocumentChunkingService:
                 chunk_set = await session.scalar(
                     select(DocumentChunkSet)
                     .where(
-                        DocumentChunkSet.document_version_id
-                        == document_version_id,
+                        DocumentChunkSet.document_version_id == document_version_id,
                         DocumentChunkSet.profile_hash == profile_hash,
                     )
                     .with_for_update()
@@ -351,9 +322,7 @@ class DocumentChunkingService:
                     existing_count = await session.scalar(
                         select(func.count())
                         .select_from(DocumentChunk)
-                        .where(
-                            DocumentChunk.chunk_set_id == chunk_set.id
-                        )
+                        .where(DocumentChunk.chunk_set_id == chunk_set.id)
                     )
 
                     if existing_count and existing_count > 0:
@@ -381,9 +350,7 @@ class DocumentChunkingService:
                     # Remove incomplete or obsolete chunks belonging
                     # to this inactive processing profile.
                     await session.execute(
-                        delete(DocumentChunk).where(
-                            DocumentChunk.chunk_set_id == chunk_set.id
-                        )
+                        delete(DocumentChunk).where(DocumentChunk.chunk_set_id == chunk_set.id)
                     )
 
                     chunk_set.processing_profile = profile
@@ -399,15 +366,12 @@ class DocumentChunkingService:
                 persisted_count = await session.scalar(
                     select(func.count())
                     .select_from(DocumentChunk)
-                    .where(
-                        DocumentChunk.chunk_set_id == chunk_set.id
-                    )
+                    .where(DocumentChunk.chunk_set_id == chunk_set.id)
                 )
 
                 if persisted_count != len(records):
                     raise RuntimeError(
-                        "Persisted chunk count does not match "
-                        "the expected chunk count."
+                        "Persisted chunk count does not match the expected chunk count."
                     )
 
                 # Deactivate all previously active chunk sets belonging
@@ -440,8 +404,7 @@ class DocumentChunkingService:
             already_processed=False,
             profile_hash=profile_hash,
         )
-    
-    
+
     async def _is_already_processed(
         self,
         document_version_id: UUID,
@@ -452,16 +415,14 @@ class DocumentChunkingService:
                 select(DocumentChunkSet.id)
                 .join(
                     DocumentVersion,
-                    DocumentVersion.id
-                    == DocumentChunkSet.document_version_id,
+                    DocumentVersion.id == DocumentChunkSet.document_version_id,
                 )
                 .join(
                     Document,
                     Document.id == DocumentVersion.document_id,
                 )
                 .where(
-                    DocumentChunkSet.document_version_id
-                    == document_version_id,
+                    DocumentChunkSet.document_version_id == document_version_id,
                     DocumentChunkSet.profile_hash == profile_hash,
                     DocumentChunkSet.is_active.is_(True),
                     Document.indexed_version_id == document_version_id,

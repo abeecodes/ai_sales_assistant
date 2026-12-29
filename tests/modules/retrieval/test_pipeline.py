@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -92,12 +91,10 @@ async def test_pipeline_handles_no_retrieval_results():
     )
 
     pipeline = RetrievalPipeline(
-    retrieval_service=retrieval_service,
+        retrieval_service=retrieval_service,
     )
 
-    result = await pipeline.run(
-        RetrievalRequest(query="Unknown topic")
-    )
+    result = await pipeline.run(RetrievalRequest(query="Unknown topic"))
 
     assert result.total_chunks == 0
     assert result.total_blocks == 0
@@ -108,15 +105,11 @@ async def test_pipeline_handles_no_retrieval_results():
 async def test_pipeline_propagates_retrieval_errors():
 
     retrieval_service = Mock()
-    retrieval_service.retrieve = AsyncMock(
-        side_effect=RuntimeError("Database unavailable")
-    )
+    retrieval_service.retrieve = AsyncMock(side_effect=RuntimeError("Database unavailable"))
 
     pipeline = RetrievalPipeline(
-    retrieval_service=retrieval_service,
+        retrieval_service=retrieval_service,
     )
 
     with pytest.raises(RuntimeError, match="Database unavailable"):
-        await pipeline.run(
-            RetrievalRequest(query="Mainland company setup")
-        )
+        await pipeline.run(RetrievalRequest(query="Mainland company setup"))

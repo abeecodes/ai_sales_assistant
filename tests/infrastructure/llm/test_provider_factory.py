@@ -1,4 +1,3 @@
-
 import pytest
 
 from sales_assistant.infrastructure.llm.base import BaseLLMProvider
@@ -11,7 +10,6 @@ from sales_assistant.infrastructure.llm.factory import (
 
 
 class DummyProvider(BaseLLMProvider):
-
     provider_name = "dummy"
 
     async def generate(self, request):

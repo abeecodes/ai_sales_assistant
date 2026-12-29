@@ -1,4 +1,3 @@
-
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -80,9 +79,7 @@ class LeadRepository:
         self,
         lead_id: UUID,
     ) -> Lead | None:
-        result = await self.session.execute(
-            select(Lead).where(Lead.id == lead_id)
-        )
+        result = await self.session.execute(select(Lead).where(Lead.id == lead_id))
         return result.scalar_one_or_none()
 
     async def get_by_customer(
@@ -90,9 +87,7 @@ class LeadRepository:
         customer_id: UUID,
     ) -> list[Lead]:
         result = await self.session.execute(
-            select(Lead)
-            .where(Lead.customer_id == customer_id)
-            .order_by(Lead.created_at.desc())
+            select(Lead).where(Lead.customer_id == customer_id).order_by(Lead.created_at.desc())
         )
         return list(result.scalars().all())
 
@@ -107,10 +102,7 @@ class LeadRepository:
             raise ValueError("limit must be greater than zero")
 
         result = await self.session.execute(
-            select(Lead)
-            .where(Lead.status == status)
-            .order_by(Lead.updated_at.desc())
-            .limit(limit)
+            select(Lead).where(Lead.status == status).order_by(Lead.updated_at.desc()).limit(limit)
         )
 
         return list(result.scalars().all())
@@ -123,9 +115,7 @@ class LeadRepository:
             raise ValueError("limit must be greater than zero")
 
         result = await self.session.execute(
-            select(Lead)
-            .order_by(Lead.created_at.desc())
-            .limit(limit)
+            select(Lead).order_by(Lead.created_at.desc()).limit(limit)
         )
 
         return list(result.scalars().all())
@@ -151,9 +141,7 @@ class LeadRepository:
         invalid_fields = set(updates) - allowed_fields
 
         if invalid_fields:
-            raise ValueError(
-                f"Unsupported lead fields: {', '.join(sorted(invalid_fields))}"
-            )
+            raise ValueError(f"Unsupported lead fields: {', '.join(sorted(invalid_fields))}")
 
         if "status" in updates:
             self._validate_status(updates["status"])
@@ -169,9 +157,7 @@ class LeadRepository:
             currency = updates["budget_currency"]
 
             if not isinstance(currency, str) or len(currency) != 3:
-                raise ValueError(
-                    "budget_currency must be a 3-character currency code"
-                )
+                raise ValueError("budget_currency must be a 3-character currency code")
 
             updates["budget_currency"] = currency.upper()
 
@@ -219,10 +205,5 @@ class LeadRepository:
 
     @staticmethod
     def _validate_jurisdiction(jurisdiction: str | None) -> None:
-        if (
-            jurisdiction is not None
-            and jurisdiction not in LEAD_JURISDICTIONS
-        ):
-            raise ValueError(
-                f"Unsupported jurisdiction: {jurisdiction}"
-            )
+        if jurisdiction is not None and jurisdiction not in LEAD_JURISDICTIONS:
+            raise ValueError(f"Unsupported jurisdiction: {jurisdiction}")

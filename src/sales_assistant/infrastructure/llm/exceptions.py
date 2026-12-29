@@ -1,4 +1,3 @@
-
 class LLMProviderError(Exception):
     """Base exception for LLM provider failures."""
 

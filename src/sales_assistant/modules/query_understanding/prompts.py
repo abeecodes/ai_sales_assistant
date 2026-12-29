@@ -1,4 +1,3 @@
-
 QUERY_UNDERSTANDING_SYSTEM_PROMPT = """
 You are a query understanding component for an AI
 business setup assistant representing InZone, a UAE

@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,20 +37,16 @@ class VectorSearchRepository:
 
         if len(query_embedding) != 384:
             raise ValueError(
-                f"Expected 384-dimensional query embedding, "
-                f"received {len(query_embedding)}."
+                f"Expected 384-dimensional query embedding, received {len(query_embedding)}."
             )
 
         if not all(
-            isinstance(value, (int, float))
-            and __import__("math").isfinite(value)
+            isinstance(value, (int, float)) and __import__("math").isfinite(value)
             for value in query_embedding
         ):
             raise ValueError("Query embedding contains invalid values.")
 
-        distance = DocumentChunk.embedding.cosine_distance(
-            query_embedding
-        )
+        distance = DocumentChunk.embedding.cosine_distance(query_embedding)
 
         similarity = (1.0 - distance).label("similarity_score")
 
@@ -92,8 +87,7 @@ class VectorSearchRepository:
             .where(
                 DocumentChunk.embedding.is_not(None),
                 DocumentChunkSet.is_active.is_(True),
-                DocumentChunkSet.document_version_id
-                == Document.indexed_version_id,
+                DocumentChunkSet.document_version_id == Document.indexed_version_id,
                 Document.indexed_version_id == DocumentVersion.id,
                 Document.is_active.is_(True),
                 WebsiteSource.is_active.is_(True),

@@ -1,4 +1,3 @@
-
 import asyncio
 import threading
 
@@ -22,6 +21,7 @@ from sales_assistant.modules.ingestion.chunking_service import (
 # Deterministic test doubles
 # ---------------------------------------------------------------------
 
+
 class FakeTokenizer:
     name_or_path = "integration-test-tokenizer"
 
@@ -34,11 +34,7 @@ class FakeChunker:
 
     def chunk_text(self, text):
         # Predictable output: enough to test persistence and activation.
-        paragraphs = [
-            paragraph.strip()
-            for paragraph in text.split("\n")
-            if paragraph.strip()
-        ]
+        paragraphs = [paragraph.strip() for paragraph in text.split("\n") if paragraph.strip()]
 
         if not paragraphs:
             paragraphs = [text.strip() or "Test content"]
@@ -67,10 +63,7 @@ class FakeEmbeddingProvider:
         if self.should_fail:
             raise RuntimeError("Simulated embedding failure")
 
-        return [
-            [0.01] * self.dimensions
-            for _ in texts
-        ]
+        return [[0.01] * self.dimensions for _ in texts]
 
 
 class BlockingEmbeddingProvider(FakeEmbeddingProvider):
@@ -88,15 +81,13 @@ class BlockingEmbeddingProvider(FakeEmbeddingProvider):
         if not self.release.wait(timeout=15):
             raise TimeoutError("Test did not release embedding")
 
-        return [
-            [0.01] * self.dimensions
-            for _ in texts
-        ]
+        return [[0.01] * self.dimensions for _ in texts]
 
 
 # ---------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------
+
 
 async def load_document_state(session_factory, document_id):
     async with session_factory() as session:
@@ -112,9 +103,7 @@ async def load_chunk_sets(session_factory, version_id):
     async with session_factory() as session:
         result = await session.execute(
             select(DocumentChunkSet)
-            .where(
-                DocumentChunkSet.document_version_id == version_id
-            )
+            .where(DocumentChunkSet.document_version_id == version_id)
             .order_by(DocumentChunkSet.created_at)
         )
         return list(result.scalars().all())
@@ -154,6 +143,7 @@ def create_service(
 # ---------------------------------------------------------------------
 # 1. First processing creates and activates a chunk set
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_first_processing_creates_and_activates_chunk_set(
@@ -196,6 +186,7 @@ async def test_first_processing_creates_and_activates_chunk_set(
 # 2. Reprocessing the same profile skips duplicate work
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_same_profile_skips_duplicate_processing(
     integration_db,
@@ -228,6 +219,7 @@ async def test_same_profile_skips_duplicate_processing(
 # ---------------------------------------------------------------------
 # 3. Changing the processing profile creates a new chunk set
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_profile_change_creates_new_chunk_set(
@@ -276,6 +268,7 @@ async def test_profile_change_creates_new_chunk_set(
 # 4. Embedding failure preserves the previous active chunk set
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_embedding_failure_preserves_previous_active_set(
     integration_db,
@@ -321,9 +314,7 @@ async def test_embedding_failure_preserves_previous_active_set(
         version_id,
     )
 
-    active_after_failure = [
-        item for item in sets_after_failure if item.is_active
-    ]
+    active_after_failure = [item for item in sets_after_failure if item.is_active]
 
     assert len(active_after_failure) == 1
     assert active_after_failure[0].id == original_active.id
@@ -342,6 +333,7 @@ async def test_embedding_failure_preserves_previous_active_set(
 # ---------------------------------------------------------------------
 # 5. A newer website version arriving during embedding blocks stale activation
 # ---------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_newer_version_prevents_stale_activation(
@@ -362,9 +354,7 @@ async def test_newer_version_prevents_stale_activation(
         embedding_provider=blocking_provider,
     )
 
-    processing_task = asyncio.create_task(
-        service.process_document_version(old_version_id)
-    )
+    processing_task = asyncio.create_task(service.process_document_version(old_version_id))
 
     embedding_started = await asyncio.to_thread(
         blocking_provider.started.wait,
@@ -404,6 +394,7 @@ async def test_newer_version_prevents_stale_activation(
 # 6. Failed database transaction rolls back new chunks and activation
 # ---------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_database_failure_rolls_back_new_chunk_set(
     integration_db,
@@ -438,10 +429,7 @@ async def test_database_failure_rolls_back_new_chunk_set(
     )
 
     def fail_before_flush(session, flush_context, instances):
-        if any(
-            isinstance(obj, DocumentChunk)
-            for obj in session.new
-        ):
+        if any(isinstance(obj, DocumentChunk) for obj in session.new):
             raise RuntimeError("Simulated database insertion failure")
 
     event.listen(Session, "before_flush", fail_before_flush)

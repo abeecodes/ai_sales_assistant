@@ -1,4 +1,3 @@
-
 import pytest
 from transformers import AutoTokenizer
 
@@ -9,9 +8,7 @@ from sales_assistant.modules.ingestion.chunker import (
 
 @pytest.fixture(scope="module")
 def tokenizer():
-    return AutoTokenizer.from_pretrained(
-        "sentence-transformers/all-MiniLM-L6-v2"
-    )
+    return AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
 
 
 @pytest.fixture
@@ -40,9 +37,7 @@ def test_short_text_returns_one_chunk(chunker):
 
 
 def test_long_text_creates_multiple_chunks(chunker):
-    text = " ".join(
-        ["Dubai company formation requirements"] * 100
-    )
+    text = " ".join(["Dubai company formation requirements"] * 100)
 
     chunks = chunker.chunk_text(text)
 
@@ -60,9 +55,7 @@ def test_overlap_is_present(tokenizer):
         chunk_overlap=10,
     )
 
-    text = " ".join(
-        [f"requirement{i}" for i in range(100)]
-    )
+    text = " ".join([f"requirement{i}" for i in range(100)])
 
     chunks = chunker.chunk_text(text)
 
@@ -89,12 +82,15 @@ def test_invalid_chunk_configuration(tokenizer):
             chunk_overlap=50,
         )
 
+
 def test_chunks_never_exceed_configured_size(chunker):
-    text = "\n".join([
-        "A " * 45,
-        "B " * 45,
-        "C " * 45,
-    ])
+    text = "\n".join(
+        [
+            "A " * 45,
+            "B " * 45,
+            "C " * 45,
+        ]
+    )
 
     chunks = chunker.chunk_text(text)
 
@@ -102,6 +98,7 @@ def test_chunks_never_exceed_configured_size(chunker):
 
     for chunk in chunks:
         assert chunk.token_count <= chunker.chunk_size
+
 
 def test_paragraph_and_heading_boundaries(tokenizer):
     chunker = DocumentChunker(
@@ -119,9 +116,7 @@ def test_paragraph_and_heading_boundaries(tokenizer):
 
     chunks = chunker.chunk_text(text)
 
-    combined_content = "\n".join(
-        chunk.content for chunk in chunks
-    )
+    combined_content = "\n".join(chunk.content for chunk in chunks)
 
     print("\nACTUAL CHUNK OUTPUT:")
     for chunk in chunks:
@@ -159,10 +154,7 @@ def test_paragraph_boundaries_are_preserved(tokenizer):
 
     assert "\n\n" in content
 
-    assert (
-        "Formation\n\nA mainland company"
-        in content
-    )
+    assert "Formation\n\nA mainland company" in content
 
 
 def test_chunk_content_preserves_original_case(tokenizer):
@@ -172,10 +164,7 @@ def test_chunk_content_preserves_original_case(tokenizer):
         chunk_overlap=10,
     )
 
-    text = (
-        "Dubai Mainland Company Formation\n\n"
-        "A company can operate throughout the UAE."
-    )
+    text = "Dubai Mainland Company Formation\n\nA company can operate throughout the UAE."
 
     chunks = chunker.chunk_text(text)
 
@@ -189,10 +178,7 @@ def test_long_chunks_preserve_token_limit(tokenizer):
         chunk_overlap=10,
     )
 
-    text = "\n\n".join(
-        f"Section {i}\nThis is the content of section {i}."
-        for i in range(100)
-    )
+    text = "\n\n".join(f"Section {i}\nThis is the content of section {i}." for i in range(100))
 
     chunks = chunker.chunk_text(text)
 
@@ -209,9 +195,7 @@ def test_overlap_is_preserved_with_original_text(tokenizer):
         chunk_overlap=10,
     )
 
-    text = " ".join(
-        f"requirement{i}" for i in range(100)
-    )
+    text = " ".join(f"requirement{i}" for i in range(100))
 
     chunks = chunker.chunk_text(text)
 

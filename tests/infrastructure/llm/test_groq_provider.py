@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -22,11 +21,7 @@ from sales_assistant.infrastructure.llm.schemas import (
 def mock_groq_client(monkeypatch):
 
     client = SimpleNamespace(
-        chat=SimpleNamespace(
-            completions=SimpleNamespace(
-                create=AsyncMock()
-            )
-        ),
+        chat=SimpleNamespace(completions=SimpleNamespace(create=AsyncMock())),
         close=AsyncMock(),
     )
 
@@ -54,24 +49,20 @@ def mock_groq_client(monkeypatch):
 @pytest.mark.asyncio
 async def test_groq_provider_generates_response(mock_groq_client):
 
-    mock_groq_client.chat.completions.create.return_value = (
-        SimpleNamespace(
-            id="request-123",
-            model="test-model",
-            choices=[
-                SimpleNamespace(
-                    message=SimpleNamespace(
-                        content="Hello from the AI assistant."
-                    ),
-                    finish_reason="stop",
-                )
-            ],
-            usage=SimpleNamespace(
-                prompt_tokens=10,
-                completion_tokens=8,
-                total_tokens=18,
-            ),
-        )
+    mock_groq_client.chat.completions.create.return_value = SimpleNamespace(
+        id="request-123",
+        model="test-model",
+        choices=[
+            SimpleNamespace(
+                message=SimpleNamespace(content="Hello from the AI assistant."),
+                finish_reason="stop",
+            )
+        ],
+        usage=SimpleNamespace(
+            prompt_tokens=10,
+            completion_tokens=8,
+            total_tokens=18,
+        ),
     )
 
     provider = GroqProvider()
@@ -100,9 +91,7 @@ async def test_groq_provider_generates_response(mock_groq_client):
 @pytest.mark.asyncio
 async def test_groq_provider_handles_api_failure(mock_groq_client):
 
-    mock_groq_client.chat.completions.create.side_effect = (
-        RuntimeError("API unavailable")
-    )
+    mock_groq_client.chat.completions.create.side_effect = RuntimeError("API unavailable")
 
     provider = GroqProvider()
 

@@ -1,4 +1,3 @@
-
 from typing import Literal
 from uuid import UUID
 
@@ -13,9 +12,7 @@ class MetadataFilters(BaseModel):
     Different fields use AND logic.
     """
 
-    jurisdiction: list[
-        Literal["mainland", "free_zone", "offshore"]
-    ] = Field(default_factory=list)
+    jurisdiction: list[Literal["mainland", "free_zone", "offshore"]] = Field(default_factory=list)
 
     business_activity: list[str] = Field(
         default_factory=list,
@@ -59,6 +56,7 @@ class MetadataFilters(BaseModel):
         ]
     ] = Field(default_factory=list)
 
+
 class RetrievalRequest(BaseModel):
     query: str = Field(
         ...,
@@ -66,7 +64,7 @@ class RetrievalRequest(BaseModel):
         max_length=2000,
         description="User's question or search query",
     )
-    
+
     top_k: int = Field(
         default=5,
         ge=1,

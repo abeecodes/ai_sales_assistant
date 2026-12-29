@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import asyncio
@@ -30,15 +29,10 @@ from sales_assistant.infrastructure.scraping.url_scope import (
 
 
 class WebsiteCrawler:
-
     def __init__(self):
-        self.initial_url = normalize_url(
-            settings.source_website_url
-        )
+        self.initial_url = normalize_url(settings.source_website_url)
 
-        self.validator = DomainValidator(
-            self.initial_url
-        )
+        self.validator = DomainValidator(self.initial_url)
 
         self.max_pages = settings.scraper_max_pages
         self.delay = settings.scraper_delay_seconds
@@ -56,9 +50,7 @@ class WebsiteCrawler:
         rejected_pages = []
 
         async with WebsiteClient() as client:
-
             while queue and len(visited) < self.max_pages:
-
                 current_url = queue.popleft()
 
                 if current_url in visited:
@@ -77,24 +69,23 @@ class WebsiteCrawler:
                 visited.add(current_url)
 
                 print(
-                    f"[{len(visited)}/{self.max_pages}] "
-                    f"Fetching: {current_url}",
+                    f"[{len(visited)}/{self.max_pages}] Fetching: {current_url}",
                     flush=True,
                 )
 
                 try:
                     response = await client.fetch(current_url)
 
-                    final_url = normalize_url(
-                        str(response.url)
-                    )
+                    final_url = normalize_url(str(response.url))
 
                     if not self.validator.is_allowed(final_url):
-                        errors.append({
-                            "url": current_url,
-                            "redirected_to": final_url,
-                            "error": "Redirect outside allowed domain",
-                        })
+                        errors.append(
+                            {
+                                "url": current_url,
+                                "redirected_to": final_url,
+                                "error": "Redirect outside allowed domain",
+                            }
+                        )
 
                         print(
                             f"  BLOCKED REDIRECT: {final_url}",
@@ -122,10 +113,7 @@ class WebsiteCrawler:
                     ).lower()
 
                     # PDF discovery
-                    if (
-                        "application/pdf" in content_type
-                        or is_pdf_url(final_url)
-                    ):
+                    if "application/pdf" in content_type or is_pdf_url(final_url):
                         pdf_urls.add(final_url)
                         processed_urls.add(final_url)
 
@@ -163,9 +151,7 @@ class WebsiteCrawler:
                         if is_excluded_url(normalized_link):
                             continue
 
-                        if not self.validator.is_allowed(
-                            normalized_link
-                        ):
+                        if not self.validator.is_allowed(normalized_link):
                             continue
 
                         if normalized_link in visited:
@@ -189,15 +175,12 @@ class WebsiteCrawler:
                     processed_urls.add(final_url)
 
                     if not validation.is_valid:
-
                         rejection = {
                             "url": final_url,
                             "status_code": response.status_code,
                             "reason": validation.reason,
                             "is_archive": validation.is_archive,
-                            "meaningful_character_count": (
-                                validation.meaningful_character_count
-                            ),
+                            "meaningful_character_count": (validation.meaningful_character_count),
                         }
 
                         rejected_pages.append(rejection)
@@ -212,17 +195,19 @@ class WebsiteCrawler:
                         continue
 
                     # Only validated pages enter the accepted list.
-                    pages.append({
-                        "url": final_url,
-                        "status_code": response.status_code,
-                        "html": html,
-                        "title": parsed.get("title", ""),
-                        "headings": parsed.get("headings", []),
-                        "text": parsed.get("text", ""),
-                        "blocks": parsed.get("blocks", []),
-                        "tables": parsed.get("tables", []),
-                        "links": links,
-                    })
+                    pages.append(
+                        {
+                            "url": final_url,
+                            "status_code": response.status_code,
+                            "html": html,
+                            "title": parsed.get("title", ""),
+                            "headings": parsed.get("headings", []),
+                            "text": parsed.get("text", ""),
+                            "blocks": parsed.get("blocks", []),
+                            "tables": parsed.get("tables", []),
+                            "links": links,
+                        }
+                    )
 
                     print(
                         f"  SUCCESS: {parsed.get('title', '')}",
@@ -230,12 +215,9 @@ class WebsiteCrawler:
                     )
 
                 except httpx.HTTPStatusError as exc:
-
                     status_code = exc.response.status_code
 
-                    failed_url = normalize_url(
-                        str(exc.response.url)
-                    )
+                    failed_url = normalize_url(str(exc.response.url))
 
                     archive = is_archive_url(failed_url)
 
@@ -247,26 +229,28 @@ class WebsiteCrawler:
 
                     processed_urls.add(failed_url)
 
-                    rejected_pages.append({
-                        "url": failed_url,
-                        "status_code": status_code,
-                        "reason": reason,
-                        "is_archive": archive,
-                        "meaningful_character_count": 0,
-                    })
+                    rejected_pages.append(
+                        {
+                            "url": failed_url,
+                            "status_code": status_code,
+                            "reason": reason,
+                            "is_archive": archive,
+                            "meaningful_character_count": 0,
+                        }
+                    )
 
                     print(
-                        f"  HTTP REJECTED: {status_code} "
-                        f"{reason} {failed_url}",
+                        f"  HTTP REJECTED: {status_code} {reason} {failed_url}",
                         flush=True,
                     )
 
                 except httpx.RequestError as exc:
-
-                    errors.append({
-                        "url": current_url,
-                        "error": str(exc),
-                    })
+                    errors.append(
+                        {
+                            "url": current_url,
+                            "error": str(exc),
+                        }
+                    )
 
                     print(
                         f"  REQUEST ERROR: {current_url} | {exc}",
@@ -274,11 +258,12 @@ class WebsiteCrawler:
                     )
 
                 except Exception as exc:
-
-                    errors.append({
-                        "url": current_url,
-                        "error": str(exc),
-                    })
+                    errors.append(
+                        {
+                            "url": current_url,
+                            "error": str(exc),
+                        }
+                    )
 
                     print(
                         f"  PROCESSING ERROR: {current_url} | {exc}",

@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -105,9 +104,7 @@ async def test_retrieve_generates_query_embedding(
 
     await service.retrieve(request)
 
-    embedding_provider.embed_text.assert_called_once_with(
-        "Dubai mainland business setup"
-    )
+    embedding_provider.embed_text.assert_called_once_with("Dubai mainland business setup")
 
 
 @pytest.mark.asyncio
@@ -121,9 +118,7 @@ async def test_retrieve_strips_query_before_embedding(
 
     response = await service.retrieve(request)
 
-    embedding_provider.embed_text.assert_called_once_with(
-        "Dubai mainland business setup"
-    )
+    embedding_provider.embed_text.assert_called_once_with("Dubai mainland business setup")
 
     assert response.query == "Dubai mainland business setup"
 
@@ -172,9 +167,7 @@ async def test_retrieve_returns_retrieval_response(
 ):
     search_result = make_search_result()
 
-    service.vector_repository.search = AsyncMock(
-        return_value=[search_result]
-    )
+    service.vector_repository.search = AsyncMock(return_value=[search_result])
 
     request = RetrievalRequest(
         query="Dubai mainland business setup",
@@ -193,9 +186,7 @@ async def test_retrieve_converts_results_to_retrieved_chunks(
 ):
     search_result = make_search_result()
 
-    service.vector_repository.search = AsyncMock(
-        return_value=[search_result]
-    )
+    service.vector_repository.search = AsyncMock(return_value=[search_result])
 
     request = RetrievalRequest(
         query="Dubai mainland business setup",
@@ -231,13 +222,9 @@ async def test_retrieve_combines_semantic_and_keyword_results(
         keyword_score=0.75,
     )
 
-    service.vector_repository.search = AsyncMock(
-        return_value=[semantic_result]
-    )
+    service.vector_repository.search = AsyncMock(return_value=[semantic_result])
 
-    service.keyword_repository.search = AsyncMock(
-        return_value=[keyword_result]
-    )
+    service.keyword_repository.search = AsyncMock(return_value=[keyword_result])
 
     request = RetrievalRequest(
         query="Dubai mainland business setup",
@@ -263,9 +250,7 @@ async def test_retrieve_handles_keyword_only_results(
         keyword_score=0.80,
     )
 
-    service.keyword_repository.search = AsyncMock(
-        return_value=[keyword_result]
-    )
+    service.keyword_repository.search = AsyncMock(return_value=[keyword_result])
 
     request = RetrievalRequest(
         query="Dubai mainland business setup",
@@ -298,13 +283,9 @@ async def test_retrieve_handles_multiple_results(
         make_keyword_result(),
     ]
 
-    service.vector_repository.search = AsyncMock(
-        return_value=semantic_results
-    )
+    service.vector_repository.search = AsyncMock(return_value=semantic_results)
 
-    service.keyword_repository.search = AsyncMock(
-        return_value=keyword_results
-    )
+    service.keyword_repository.search = AsyncMock(return_value=keyword_results)
 
     request = RetrievalRequest(
         query="Dubai business setup",
@@ -332,13 +313,9 @@ async def test_retrieve_deduplicates_chunks_found_by_both_methods(
         chunk_id=shared_chunk_id,
     )
 
-    service.vector_repository.search = AsyncMock(
-        return_value=[semantic_result]
-    )
+    service.vector_repository.search = AsyncMock(return_value=[semantic_result])
 
-    service.keyword_repository.search = AsyncMock(
-        return_value=[keyword_result]
-    )
+    service.keyword_repository.search = AsyncMock(return_value=[keyword_result])
 
     request = RetrievalRequest(
         query="Dubai business setup",
@@ -388,9 +365,7 @@ async def test_retrieve_propagates_vector_repository_errors(
 async def test_retrieve_propagates_keyword_repository_errors(
     service,
 ):
-    service.keyword_repository.search = AsyncMock(
-        side_effect=RuntimeError("Keyword search failed")
-    )
+    service.keyword_repository.search = AsyncMock(side_effect=RuntimeError("Keyword search failed"))
 
     request = RetrievalRequest(
         query="Dubai business setup",
@@ -452,9 +427,7 @@ async def test_semantic_mode_uses_similarity_as_retrieval_score(
 ):
     result = make_search_result(similarity_score=0.89)
 
-    service.vector_repository.search = AsyncMock(
-        return_value=[result]
-    )
+    service.vector_repository.search = AsyncMock(return_value=[result])
 
     response = await service.retrieve(
         RetrievalRequest(
@@ -476,9 +449,7 @@ async def test_keyword_mode_uses_keyword_score_as_retrieval_score(
 ):
     result = make_keyword_result(keyword_score=0.75)
 
-    service.keyword_repository.search = AsyncMock(
-        return_value=[result]
-    )
+    service.keyword_repository.search = AsyncMock(return_value=[result])
 
     response = await service.retrieve(
         RetrievalRequest(
@@ -492,6 +463,7 @@ async def test_keyword_mode_uses_keyword_score_as_retrieval_score(
     assert chunk.similarity_score is None
     assert chunk.keyword_score == 0.75
     assert chunk.retrieval_score == 0.75
+
 
 def test_service_rejects_invalid_semantic_candidate_depth(
     session,
@@ -563,6 +535,7 @@ async def test_custom_candidate_depth_is_respected(
     )
 
     assert response.total_results == 0
+
 
 @pytest.mark.asyncio
 async def test_retrieve_passes_metadata_filters(service):

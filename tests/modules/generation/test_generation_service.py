@@ -1,4 +1,3 @@
-
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
@@ -50,17 +49,12 @@ def sample_context():
 def mock_dependencies(sample_context):
 
     retrieval_pipeline = Mock()
-    retrieval_pipeline.run = AsyncMock(
-        return_value=sample_context
-    )
+    retrieval_pipeline.run = AsyncMock(return_value=sample_context)
 
     provider = Mock()
     provider.generate = AsyncMock(
         return_value=LLMResponse(
-            content=(
-                "A mainland company needs an appropriate "
-                "business license."
-            ),
+            content=("A mainland company needs an appropriate business license."),
             provider="groq",
             model="test-model",
             finish_reason="stop",
@@ -86,9 +80,7 @@ async def test_generation_service_returns_grounded_response(
         provider=provider,
     )
 
-    request = GenerationRequest(
-        query="What is required for mainland setup?"
-    )
+    request = GenerationRequest(query="What is required for mainland setup?")
 
     response = await service.generate(request)
 
@@ -123,9 +115,7 @@ async def test_generation_service_does_not_call_llm_without_context(
         provider=provider,
     )
 
-    response = await service.generate(
-        GenerationRequest(query="Unknown question")
-    )
+    response = await service.generate(GenerationRequest(query="Unknown question"))
 
     assert response.provider is None
     assert response.total_tokens is None
@@ -159,9 +149,7 @@ async def test_generation_service_deduplicates_sources(
         provider=provider,
     )
 
-    response = await service.generate(
-        GenerationRequest(query="Mainland setup")
-    )
+    response = await service.generate(GenerationRequest(query="Mainland setup"))
 
     assert len(response.sources) == 1
 
@@ -189,9 +177,7 @@ def test_generation_service_requires_session_or_pipeline():
 
 def test_generation_request_defaults_to_hybrid_retrieval():
 
-    request = GenerationRequest(
-        query="What is mainland company formation?"
-    )
+    request = GenerationRequest(query="What is mainland company formation?")
 
     retrieval_request = request.to_retrieval_request()
 

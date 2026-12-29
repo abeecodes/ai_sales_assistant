@@ -1,4 +1,3 @@
-
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -23,12 +22,8 @@ class EvaluationCase(BaseModel):
     question: str
 
     # New fact-centric evaluation.
-    required_facts: list[RequiredFact] = Field(
-        default_factory=list
-    )
-    source_constraints: SourceConstraints = Field(
-        default_factory=SourceConstraints
-    )
+    required_facts: list[RequiredFact] = Field(default_factory=list)
+    source_constraints: SourceConstraints = Field(default_factory=SourceConstraints)
 
     # Legacy fields retained temporarily for migration.
     expected_keywords: list[str] = Field(default_factory=list)
@@ -45,12 +40,8 @@ class EvaluationDataset(BaseModel):
 class FactAssessment(BaseModel):
     fact_id: str
     supported: bool
-    supporting_chunk_ids: list[str] = Field(
-        default_factory=list
-    )
-    supporting_source_urls: list[str] = Field(
-        default_factory=list
-    )
+    supporting_chunk_ids: list[str] = Field(default_factory=list)
+    supporting_source_urls: list[str] = Field(default_factory=list)
     explanation: str = ""
 
 
@@ -107,13 +98,9 @@ class EvaluationResult(BaseModel):
     matched_sources: list[str] = Field(default_factory=list)
     missing_sources: list[str] = Field(default_factory=list)
 
-    fact_assessments: list[FactAssessment] = Field(
-        default_factory=list
-    )
+    fact_assessments: list[FactAssessment] = Field(default_factory=list)
     missing_facts: list[str] = Field(default_factory=list)
-    chunk_relevance: list[ChunkRelevance] = Field(
-        default_factory=list
-    )
+    chunk_relevance: list[ChunkRelevance] = Field(default_factory=list)
 
     passed: bool
     diagnostics: dict[str, Any] = Field(default_factory=dict)

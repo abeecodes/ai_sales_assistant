@@ -1,4 +1,3 @@
-
 RAG_PROMPT = """
 Answer the customer's question using the supplied InZone knowledge.
 

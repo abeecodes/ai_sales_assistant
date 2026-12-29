@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -59,9 +58,7 @@ class MockFactAssessor:
             supported=bool(supporting_chunks),
             supporting_chunk_ids=supporting_chunks,
             supporting_source_urls=[
-                chunk["source_url"]
-                for chunk in chunks
-                if chunk["chunk_id"] in supporting_chunks
+                chunk["source_url"] for chunk in chunks if chunk["chunk_id"] in supporting_chunks
             ],
             explanation=(
                 "Supporting evidence found."
@@ -94,9 +91,7 @@ class MockFactAssessor:
                     chunk_id=chunk["chunk_id"],
                     relevance=3 if relevant else 0,
                     explanation=(
-                        "Relevant to the question."
-                        if relevant
-                        else "Not relevant to the question."
+                        "Relevant to the question." if relevant else "Not relevant to the question."
                     ),
                 )
             )
@@ -145,9 +140,7 @@ def create_context(contents):
                 document_id=uuid4(),
                 document_version_id=uuid4(),
                 document_title="Company Formation Guide",
-                source_url=(
-                    "https://www.inzone.ae/company-formation/"
-                ),
+                source_url=("https://www.inzone.ae/company-formation/"),
                 chunk_ids=[chunk_id],
                 chunk_indices=[0],
                 content=content,
@@ -160,17 +153,13 @@ def create_context(contents):
         query="What documents are required?",
         total_chunks=len(blocks),
         total_blocks=len(blocks),
-        context_text="\n\n".join(
-            block.content for block in blocks
-        ),
+        context_text="\n\n".join(block.content for block in blocks),
         blocks=blocks,
     )
 
 
 def create_evaluator(context, evidence_terms):
-    pipeline = SimpleNamespace(
-        run=AsyncMock(return_value=context)
-    )
+    pipeline = SimpleNamespace(run=AsyncMock(return_value=context))
 
     return RAGEvaluator(
         retrieval_pipeline=pipeline,
@@ -184,10 +173,12 @@ async def test_evaluator_passes_when_all_facts_are_supported(
     required_facts,
     evidence_terms,
 ):
-    context = create_context([
-        "Passport copies are required for each shareholder.",
-        "The Memorandum of Association (MOA) must be prepared.",
-    ])
+    context = create_context(
+        [
+            "Passport copies are required for each shareholder.",
+            "The Memorandum of Association (MOA) must be prepared.",
+        ]
+    )
 
     evaluator = create_evaluator(context, evidence_terms)
 
@@ -208,10 +199,7 @@ async def test_evaluator_passes_when_all_facts_are_supported(
 
     assert result.missing_facts == []
 
-    assert all(
-        assessment.supported
-        for assessment in result.fact_assessments
-    )
+    assert all(assessment.supported for assessment in result.fact_assessments)
 
 
 @pytest.mark.asyncio
@@ -220,9 +208,11 @@ async def test_evaluator_fails_when_required_fact_is_missing(
     evidence_terms,
 ):
     # Passport evidence exists, but there is no MOA evidence.
-    context = create_context([
-        "Passport copies are required for each shareholder.",
-    ])
+    context = create_context(
+        [
+            "Passport copies are required for each shareholder.",
+        ]
+    )
 
     evaluator = create_evaluator(context, evidence_terms)
 
@@ -243,10 +233,7 @@ async def test_evaluator_fails_when_required_fact_is_missing(
 
     assert "F002" in result.missing_facts
 
-    assessments = {
-        item.fact_id: item.supported
-        for item in result.fact_assessments
-    }
+    assessments = {item.fact_id: item.supported for item in result.fact_assessments}
 
     assert assessments["F001"] is True
     assert assessments["F002"] is False
@@ -255,16 +242,12 @@ async def test_evaluator_fails_when_required_fact_is_missing(
 def test_alternative_valid_source_is_accepted():
 
     assert validate_source_domains(
-        source_urls=[
-            "https://www.inzone.ae/blog/company-registration/"
-        ],
+        source_urls=["https://www.inzone.ae/blog/company-registration/"],
         allowed_domains=["inzone.ae"],
     )
 
     assert validate_source_domains(
-        source_urls=[
-            "https://www.inzone.ae/best-business-setup-consultants/"
-        ],
+        source_urls=["https://www.inzone.ae/best-business-setup-consultants/"],
         allowed_domains=["inzone.ae"],
     )
 
@@ -272,8 +255,6 @@ def test_alternative_valid_source_is_accepted():
 def test_invalid_source_domain_is_rejected():
 
     assert not validate_source_domains(
-        source_urls=[
-            "https://unrelated-example.com/company-formation/"
-        ],
+        source_urls=["https://unrelated-example.com/company-formation/"],
         allowed_domains=["inzone.ae"],
     )

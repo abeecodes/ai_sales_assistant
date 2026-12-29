@@ -1,5 +1,3 @@
-
-
 from sales_assistant.infrastructure.scraping.page_validator import (
     validate_html_page,
 )
@@ -79,7 +77,6 @@ def test_insufficient_content_is_rejected():
 
     assert result.is_valid is False
     assert result.rejection_reason == "insufficient_meaningful_content"
-
 
 
 def test_application_form_page_is_rejected():
@@ -206,11 +203,11 @@ def test_contact_page_with_only_a_form_is_rejected():
     assert result.rejection_reason == "standalone_form_page"
 
 
-
 def test_informational_page_with_application_form_is_accepted():
 
     # More than 1,000 characters of genuine informational content.
-    information = """
+    information = (
+        """
     Dual citizenship provides individuals with the opportunity
     to obtain citizenship in another country while retaining
     their existing nationality, subject to the applicable laws.
@@ -242,7 +239,9 @@ def test_informational_page_with_application_form_is_accepted():
     Applicants should carefully review the eligibility
     criteria, investment requirements, documentation and
     associated costs before proceeding with an application.
-    """ * 3
+    """
+        * 3
+    )
 
     assert len(information.strip()) > 1000
 
@@ -284,10 +283,7 @@ def test_informational_page_with_application_form_is_accepted():
     """
 
     result = validate_html_page(
-        url=(
-            "https://www.inzone.ae/"
-            "dual-citizenship-information/"
-        ),
+        url=("https://www.inzone.ae/dual-citizenship-information/"),
         html=html,
         extracted_text=information,
         title="Dual Citizenship Application Form",

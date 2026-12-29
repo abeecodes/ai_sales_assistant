@@ -1,4 +1,3 @@
-
 from sqlalchemy import or_
 
 from sales_assistant.infrastructure.database.models.knowledge import (
@@ -22,9 +21,7 @@ def build_metadata_conditions(metadata_filters) -> list:
     if metadata_filters is None:
         return []
 
-    business_metadata = (
-        DocumentChunk.chunk_metadata["business_metadata"]
-    )
+    business_metadata = DocumentChunk.chunk_metadata["business_metadata"]
 
     conditions = []
 
@@ -36,7 +33,6 @@ def build_metadata_conditions(metadata_filters) -> list:
     )
 
     for field_name in array_fields:
-
         values = getattr(
             metadata_filters,
             field_name,
@@ -48,22 +44,15 @@ def build_metadata_conditions(metadata_filters) -> list:
 
         field_expression = business_metadata[field_name]
 
-        matching_values = [
-            field_expression.contains([value])
-            for value in values
-        ]
+        matching_values = [field_expression.contains([value]) for value in values]
 
         conditions.append(or_(*matching_values))
 
     content_types = metadata_filters.content_type
 
     if content_types:
-        content_type_expression = (
-            business_metadata["content_type"].astext
-        )
+        content_type_expression = business_metadata["content_type"].astext
 
-        conditions.append(
-            content_type_expression.in_(content_types)
-        )
+        conditions.append(content_type_expression.in_(content_types))
 
     return conditions

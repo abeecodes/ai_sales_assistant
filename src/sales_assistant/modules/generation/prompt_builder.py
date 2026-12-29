@@ -1,4 +1,3 @@
-
 from sales_assistant.infrastructure.llm.schemas import ChatMessage
 from sales_assistant.modules.generation.prompts import (
     RAG_PROMPT,

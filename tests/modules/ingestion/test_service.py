@@ -1,4 +1,3 @@
-
 import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,10 +162,7 @@ async def test_changed_html_creates_new_version(
     version_count = await db_session.scalar(
         select(func.count())
         .select_from(DocumentVersion)
-        .where(
-            DocumentVersion.document_id
-            == first.versioning.document_id
-        )
+        .where(DocumentVersion.document_id == first.versioning.document_id)
     )
 
     assert version_count == 2

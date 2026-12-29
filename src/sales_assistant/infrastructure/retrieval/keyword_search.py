@@ -1,4 +1,3 @@
-
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,8 +80,7 @@ class KeywordSearchRepository:
             )
             .join(
                 DocumentVersion,
-                DocumentChunkSet.document_version_id
-                == DocumentVersion.id,
+                DocumentChunkSet.document_version_id == DocumentVersion.id,
             )
             .join(
                 Document,
@@ -98,8 +96,7 @@ class KeywordSearchRepository:
             )
             .where(
                 DocumentChunkSet.is_active.is_(True),
-                DocumentChunkSet.document_version_id
-                == Document.indexed_version_id,
+                DocumentChunkSet.document_version_id == Document.indexed_version_id,
                 Document.indexed_version_id == DocumentVersion.id,
                 Document.is_active.is_(True),
                 WebsiteSource.is_active.is_(True),

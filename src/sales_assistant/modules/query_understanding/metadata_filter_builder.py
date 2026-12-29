@@ -1,4 +1,3 @@
-
 from sales_assistant.modules.query_understanding.schemas import (
     QueryUnderstandingResponse,
 )
@@ -57,10 +56,7 @@ def build_metadata_filters(
 
     mentioned = set(entities.jurisdictions_mentioned)
 
-    is_comparison = (
-        understanding.intent == "jurisdiction_comparison"
-        or len(mentioned) > 1
-    )
+    is_comparison = understanding.intent == "jurisdiction_comparison" or len(mentioned) > 1
 
     # Do not restrict retrieval for comparison questions.
     if not is_comparison:

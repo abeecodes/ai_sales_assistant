@@ -1,4 +1,3 @@
-
 from uuid import uuid4
 
 import pytest
@@ -27,10 +26,7 @@ def make_chunk(
         metadata={},
         document_id=document_id or uuid4(),
         document_title="Mainland Company Formation",
-        source_url=(
-            "https://www.inzone.ae/product/"
-            "dubai-mainland-company-formation/"
-        ),
+        source_url=("https://www.inzone.ae/product/dubai-mainland-company-formation/"),
         document_version_id=version_id or uuid4(),
         version_number=1,
         similarity_score=score,
@@ -261,6 +257,7 @@ def test_invalid_context_size_is_rejected():
     ):
         ContextBuilder(max_context_chars=0)
 
+
 def test_source_diversity_selects_different_documents_first():
 
     document_a = uuid4()
@@ -303,10 +300,7 @@ def test_source_diversity_selects_different_documents_first():
         chunks,
     )
 
-    selected_documents = {
-        block.document_id
-        for block in result.blocks
-    }
+    selected_documents = {block.document_id for block in result.blocks}
 
     assert document_a in selected_documents
     assert document_b in selected_documents

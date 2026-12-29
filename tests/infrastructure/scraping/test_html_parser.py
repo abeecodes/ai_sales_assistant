@@ -38,10 +38,8 @@ def test_parse_html():
     assert len(result["headings"]) == 2
     assert len(result["tables"]) == 1
     assert len(result["links"]) == 1
-    assert result["links"][0]["url"] == (
-        "https://www.inzone.ae/contact-us/"
-    )
-    
+    assert result["links"][0]["url"] == ("https://www.inzone.ae/contact-us/")
+
     table = result["tables"][0]
 
     assert table["rows"][0][0]["text"] == "Service"
@@ -82,13 +80,11 @@ def test_heading_hierarchy_is_preserved():
     result = parse_html(html)
 
     document_paragraph = next(
-        block for block in result["blocks"]
-        if block.get("text") == "Passport copy required."
+        block for block in result["blocks"] if block.get("text") == "Passport copy required."
     )
 
     general_paragraph = next(
-        block for block in result["blocks"]
-        if block.get("text") == "General information."
+        block for block in result["blocks"] if block.get("text") == "General information."
     )
 
     assert [item["text"] for item in document_paragraph["section"]] == [
@@ -143,9 +139,5 @@ def test_duplicate_links_are_removed():
     )
 
     assert len(result["links"]) == 2
-    assert result["links"][0]["url"] == (
-        "https://www.inzone.ae/contact-us/"
-    )
-    assert result["links"][1]["url"] == (
-        "https://www.inzone.ae/about-us/"
-    )
+    assert result["links"][0]["url"] == ("https://www.inzone.ae/contact-us/")
+    assert result["links"][1]["url"] == ("https://www.inzone.ae/about-us/")

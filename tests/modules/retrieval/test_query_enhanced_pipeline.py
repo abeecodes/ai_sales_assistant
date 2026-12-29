@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -41,7 +40,6 @@ def make_chunk(
 
 
 class MockQueryUnderstandingService:
-
     def __init__(self, expanded_queries=None, error=None):
         self.expanded_queries = expanded_queries or []
         self.error = error
@@ -54,13 +52,10 @@ class MockQueryUnderstandingService:
         if self.error:
             raise self.error
 
-        return SimpleNamespace(
-            expanded_queries=self.expanded_queries
-        )
+        return SimpleNamespace(expanded_queries=self.expanded_queries)
 
 
 class MockRetrievalService:
-
     def __init__(self):
         self.calls = []
         self.chunks = {}
@@ -131,9 +126,7 @@ def test_unique_queries_removes_duplicates():
 @pytest.mark.asyncio
 async def test_original_query_is_always_included(pipeline):
 
-    queries = await pipeline._understand_query(
-        "Dubai mainland setup"
-    )
+    queries = await pipeline._understand_query("Dubai mainland setup")
 
     assert queries[0] == "Dubai mainland setup"
 
@@ -141,9 +134,7 @@ async def test_original_query_is_always_included(pipeline):
 @pytest.mark.asyncio
 async def test_query_understanding_failure_falls_back():
 
-    query_service = MockQueryUnderstandingService(
-        error=RuntimeError("Groq unavailable")
-    )
+    query_service = MockQueryUnderstandingService(error=RuntimeError("Groq unavailable"))
 
     retrieval_service = MockRetrievalService()
 
@@ -152,9 +143,7 @@ async def test_query_understanding_failure_falls_back():
         query_understanding_service=query_service,
     )
 
-    queries = await pipeline._understand_query(
-        "Dubai mainland setup"
-    )
+    queries = await pipeline._understand_query("Dubai mainland setup")
 
     assert queries == ["Dubai mainland setup"]
 
@@ -175,10 +164,7 @@ async def test_hybrid_executes_both_search_modes(
 
     assert len(mock_retrieval_service.calls) == 6
 
-    modes = [
-        call.retrieval_mode
-        for call in mock_retrieval_service.calls
-    ]
+    modes = [call.retrieval_mode for call in mock_retrieval_service.calls]
 
     assert modes.count("semantic") == 3
     assert modes.count("keyword") == 3
@@ -217,9 +203,7 @@ async def test_rrf_combines_results_from_multiple_queries():
             semantic_only_chunk,
         ],
         ("Dubai mainland setup", "keyword"): [
-            shared_chunk.model_copy(
-                update={"keyword_score": 0.8}
-            ),
+            shared_chunk.model_copy(update={"keyword_score": 0.8}),
             keyword_only_chunk,
         ],
         ("Dubai mainland documents", "semantic"): [
@@ -257,9 +241,7 @@ async def test_semantic_mode_does_not_execute_keyword_search():
 
     retrieval_service = MockRetrievalService()
 
-    query_service = MockQueryUnderstandingService(
-        expanded_queries=["Dubai mainland documents"]
-    )
+    query_service = MockQueryUnderstandingService(expanded_queries=["Dubai mainland documents"])
 
     pipeline = QueryEnhancedRetrievalPipeline(
         retrieval_service=retrieval_service,
@@ -274,10 +256,7 @@ async def test_semantic_mode_does_not_execute_keyword_search():
         )
     )
 
-    assert all(
-        call.retrieval_mode == "semantic"
-        for call in retrieval_service.calls
-    )
+    assert all(call.retrieval_mode == "semantic" for call in retrieval_service.calls)
 
 
 @pytest.mark.asyncio
@@ -285,9 +264,7 @@ async def test_context_builder_receives_original_query():
 
     retrieval_service = MockRetrievalService()
 
-    query_service = MockQueryUnderstandingService(
-        expanded_queries=["Dubai mainland documents"]
-    )
+    query_service = MockQueryUnderstandingService(expanded_queries=["Dubai mainland documents"])
 
     pipeline = QueryEnhancedRetrievalPipeline(
         retrieval_service=retrieval_service,

@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import logging
@@ -42,9 +41,7 @@ class RedisClient:
 
     def get_client(self) -> Redis:
         if self._client is None:
-            raise RuntimeError(
-                "Redis is not initialized. Call connect() first."
-            )
+            raise RuntimeError("Redis is not initialized. Call connect() first.")
 
         return self._client
 

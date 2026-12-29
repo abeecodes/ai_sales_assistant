@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -121,14 +120,10 @@ class CustomerInformationExtractor:
         try:
             result = json.loads(content)
         except json.JSONDecodeError as exc:
-            raise ValueError(
-                "Customer information extractor returned invalid JSON."
-            ) from exc
+            raise ValueError("Customer information extractor returned invalid JSON.") from exc
 
         if not isinstance(result, dict):
-            raise ValueError(
-                "Customer information response must be a JSON object."
-            )
+            raise ValueError("Customer information response must be a JSON object.")
 
         return result
 
@@ -139,9 +134,7 @@ class CustomerInformationExtractor:
         value = information.value.strip()
 
         if not value:
-            raise ValueError(
-                f"Customer information cannot be empty: {information.field_name}"
-            )
+            raise ValueError(f"Customer information cannot be empty: {information.field_name}")
 
         if information.field_name == "email":
             email_pattern = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -166,9 +159,7 @@ class CustomerInformationExtractor:
             }
 
             if value not in allowed_methods:
-                raise ValueError(
-                    f"Unsupported preferred contact method: {value}"
-                )
+                raise ValueError(f"Unsupported preferred contact method: {value}")
 
         information.value = value
 
@@ -212,9 +203,7 @@ class CustomerInformationExtractor:
         payload = self._extract_json(response.content)
 
         if "information" not in payload:
-            raise ValueError(
-                "Customer information list is missing from the response."
-            )
+            raise ValueError("Customer information list is missing from the response.")
 
         raw_information = payload["information"]
 
@@ -229,22 +218,15 @@ class CustomerInformationExtractor:
 
         for item in raw_information:
             if not isinstance(item, dict):
-                raise ValueError(
-                    "Each customer information item must be a JSON object."
-                )
+                raise ValueError("Each customer information item must be a JSON object.")
 
             try:
                 information = CustomerInformationData(**item)
             except ValidationError as exc:
-                raise ValueError(
-                    f"Invalid customer information returned by LLM: {exc}"
-                ) from exc
+                raise ValueError(f"Invalid customer information returned by LLM: {exc}") from exc
 
             if information.field_name in seen_fields:
-                raise ValueError(
-                    f"Duplicate customer information field: "
-                    f"{information.field_name}"
-                )
+                raise ValueError(f"Duplicate customer information field: {information.field_name}")
 
             seen_fields.add(information.field_name)
 

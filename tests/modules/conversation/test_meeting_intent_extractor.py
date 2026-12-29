@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -134,9 +133,7 @@ def test_extract_json_valid_json():
         "confidence_score": 0.95,
     }
 
-    result = MeetingIntentExtractor._extract_json(
-        json.dumps(payload)
-    )
+    result = MeetingIntentExtractor._extract_json(json.dumps(payload))
 
     assert result == payload
 
@@ -166,9 +163,7 @@ def test_extract_json_invalid_json():
         ValueError,
         match="invalid JSON",
     ):
-        MeetingIntentExtractor._extract_json(
-            '{"intent": invalid}'
-        )
+        MeetingIntentExtractor._extract_json('{"intent": invalid}')
 
 
 def test_extract_json_rejects_non_object():
@@ -176,9 +171,7 @@ def test_extract_json_rejects_non_object():
         ValueError,
         match="JSON object",
     ):
-        MeetingIntentExtractor._extract_json(
-            '["consultation_acceptance"]'
-        )
+        MeetingIntentExtractor._extract_json('["consultation_acceptance"]')
 
 
 # --------------------------------------------------
@@ -191,13 +184,9 @@ async def test_extract_no_meeting_intent(
     extractor,
     mock_provider,
 ):
-    mock_provider.generate.return_value = make_response(
-        valid_payload()
-    )
+    mock_provider.generate.return_value = make_response(valid_payload())
 
-    result = await extractor.extract(
-        latest_message="How much does a professional licence cost?"
-    )
+    result = await extractor.extract(latest_message="How much does a professional licence cost?")
 
     assert result.intent == "none"
     assert result.meeting_method is None
@@ -218,9 +207,7 @@ async def test_extract_consultation_interest(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="Can I speak with someone from your team?"
-    )
+    result = await extractor.extract(latest_message="Can I speak with someone from your team?")
 
     assert result.intent == "consultation_interest"
 
@@ -237,9 +224,7 @@ async def test_extract_consultation_acceptance(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="Yes, I would like to arrange a consultation."
-    )
+    result = await extractor.extract(latest_message="Yes, I would like to arrange a consultation.")
 
     assert result.intent == "consultation_acceptance"
 
@@ -255,9 +240,7 @@ async def test_extract_consultation_rejection(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="No, I don't want a meeting."
-    )
+    result = await extractor.extract(latest_message="No, I don't want a meeting.")
 
     assert result.intent == "consultation_rejection"
 
@@ -273,9 +256,7 @@ async def test_extract_meeting_cancellation(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="Please cancel my consultation."
-    )
+    result = await extractor.extract(latest_message="Please cancel my consultation.")
 
     assert result.intent == "meeting_cancellation"
 
@@ -291,9 +272,7 @@ async def test_extract_google_meet_preference(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="I prefer Google Meet."
-    )
+    result = await extractor.extract(latest_message="I prefer Google Meet.")
 
     assert result.meeting_method == "google_meet"
 
@@ -309,9 +288,7 @@ async def test_extract_phone_preference(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="A phone call would be better."
-    )
+    result = await extractor.extract(latest_message="A phone call would be better.")
 
     assert result.meeting_method == "phone"
 
@@ -328,9 +305,7 @@ async def test_extract_meeting_datetime(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="Tomorrow at 3 PM UAE time."
-    )
+    result = await extractor.extract(latest_message="Tomorrow at 3 PM UAE time.")
 
     assert result.preferred_datetime == "2027-01-05T15:00:00+04:00"
     assert result.timezone_name == "Asia/Dubai"
@@ -348,9 +323,7 @@ async def test_extract_meeting_detail_correction(
         )
     )
 
-    result = await extractor.extract(
-        latest_message="Actually, I prefer a phone call instead."
-    )
+    result = await extractor.extract(latest_message="Actually, I prefer a phone call instead.")
 
     assert result.meeting_method == "phone"
     assert result.is_correction is True
@@ -386,9 +359,7 @@ async def test_extract_uses_conversation_history(
     request = mock_provider.generate.call_args.args[0]
 
     assert len(request.messages) == 3
-    assert request.messages[1].content == (
-        "Would you like a consultation with our team?"
-    )
+    assert request.messages[1].content == ("Would you like a consultation with our team?")
     assert request.messages[2].content == "Yes, please."
 
 
@@ -411,9 +382,7 @@ async def test_extract_rejects_invalid_llm_json(
     extractor,
     mock_provider,
 ):
-    mock_provider.generate.return_value = SimpleNamespace(
-        content='{"intent": invalid}'
-    )
+    mock_provider.generate.return_value = SimpleNamespace(content='{"intent": invalid}')
 
     with pytest.raises(
         ValueError,

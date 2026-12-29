@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -41,30 +40,23 @@ class MeetingHandoffService:
         a sales consultation and provides the required details.
         """
 
-        conversation = await self.conversation_repository.get_active(
-            conversation_id
-        )
+        conversation = await self.conversation_repository.get_active(conversation_id)
 
         if conversation is None:
-            raise ValueError(
-                "Conversation does not exist or is not active."
-            )
+            raise ValueError("Conversation does not exist or is not active.")
 
         metadata = dict(conversation.metadata_json or {})
         handoff = dict(metadata.get("sales_handoff", {}))
 
         if handoff.get("meeting_requested"):
-            existing_meetings = (
-                await self.meeting_repository.get_by_conversation(
-                    conversation_id
-                )
-            )
+            existing_meetings = await self.meeting_repository.get_by_conversation(conversation_id)
 
             active_meeting = next(
                 (
                     meeting
                     for meeting in existing_meetings
-                    if meeting.status in {
+                    if meeting.status
+                    in {
                         "requested",
                         "confirmed",
                         "rescheduled",
@@ -74,9 +66,7 @@ class MeetingHandoffService:
             )
 
             if active_meeting is not None:
-                raise ValueError(
-                    "A meeting request already exists for this conversation."
-                )
+                raise ValueError("A meeting request already exists for this conversation.")
 
         meeting = await self.meeting_service.request_meeting(
             customer_id=customer_id,

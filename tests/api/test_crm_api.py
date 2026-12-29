@@ -1,4 +1,3 @@
-
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -115,19 +114,11 @@ def test_get_customer_success(client, repositories):
     contact = make_contact(customer.id)
     lead = make_lead(customer.id)
 
-    repositories["customer"].get_by_id = AsyncMock(
-        return_value=customer
-    )
-    repositories["contact"].get_by_customer = AsyncMock(
-        return_value=[contact]
-    )
-    repositories["lead"].get_by_customer = AsyncMock(
-        return_value=[lead]
-    )
+    repositories["customer"].get_by_id = AsyncMock(return_value=customer)
+    repositories["contact"].get_by_customer = AsyncMock(return_value=[contact])
+    repositories["lead"].get_by_customer = AsyncMock(return_value=[lead])
 
-    response = client.get(
-        f"/api/crm/customers/{customer.id}"
-    )
+    response = client.get(f"/api/crm/customers/{customer.id}")
 
     assert response.status_code == 200
 
@@ -147,15 +138,11 @@ def test_get_customer_success(client, repositories):
 
 
 def test_get_customer_not_found(client, repositories):
-    repositories["customer"].get_by_id = AsyncMock(
-        return_value=None
-    )
+    repositories["customer"].get_by_id = AsyncMock(return_value=None)
 
     customer_id = uuid4()
 
-    response = client.get(
-        f"/api/crm/customers/{customer_id}"
-    )
+    response = client.get(f"/api/crm/customers/{customer_id}")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Customer not found."
@@ -167,19 +154,11 @@ def test_get_customer_not_found(client, repositories):
 def test_get_customer_without_contacts_or_leads(client, repositories):
     customer = make_customer()
 
-    repositories["customer"].get_by_id = AsyncMock(
-        return_value=customer
-    )
-    repositories["contact"].get_by_customer = AsyncMock(
-        return_value=[]
-    )
-    repositories["lead"].get_by_customer = AsyncMock(
-        return_value=[]
-    )
+    repositories["customer"].get_by_id = AsyncMock(return_value=customer)
+    repositories["contact"].get_by_customer = AsyncMock(return_value=[])
+    repositories["lead"].get_by_customer = AsyncMock(return_value=[])
 
-    response = client.get(
-        f"/api/crm/customers/{customer.id}"
-    )
+    response = client.get(f"/api/crm/customers/{customer.id}")
 
     assert response.status_code == 200
 
@@ -198,16 +177,10 @@ def test_get_lead_success(client, repositories):
     lead = make_lead(uuid4())
     qualification = make_qualification()
 
-    repositories["lead"].get_by_id = AsyncMock(
-        return_value=lead
-    )
-    repositories["qualification"].get_all = AsyncMock(
-        return_value=[qualification]
-    )
+    repositories["lead"].get_by_id = AsyncMock(return_value=lead)
+    repositories["qualification"].get_all = AsyncMock(return_value=[qualification])
 
-    response = client.get(
-        f"/api/crm/leads/{lead.id}"
-    )
+    response = client.get(f"/api/crm/leads/{lead.id}")
 
     assert response.status_code == 200
 
@@ -227,15 +200,11 @@ def test_get_lead_success(client, repositories):
 
 
 def test_get_lead_not_found(client, repositories):
-    repositories["lead"].get_by_id = AsyncMock(
-        return_value=None
-    )
+    repositories["lead"].get_by_id = AsyncMock(return_value=None)
 
     lead_id = uuid4()
 
-    response = client.get(
-        f"/api/crm/leads/{lead_id}"
-    )
+    response = client.get(f"/api/crm/leads/{lead_id}")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Lead not found."
@@ -246,16 +215,10 @@ def test_get_lead_not_found(client, repositories):
 def test_get_lead_without_qualifications(client, repositories):
     lead = make_lead(uuid4())
 
-    repositories["lead"].get_by_id = AsyncMock(
-        return_value=lead
-    )
-    repositories["qualification"].get_all = AsyncMock(
-        return_value=[]
-    )
+    repositories["lead"].get_by_id = AsyncMock(return_value=lead)
+    repositories["qualification"].get_all = AsyncMock(return_value=[])
 
-    response = client.get(
-        f"/api/crm/leads/{lead.id}"
-    )
+    response = client.get(f"/api/crm/leads/{lead.id}")
 
     assert response.status_code == 200
 
@@ -270,16 +233,12 @@ def test_get_lead_without_qualifications(client, repositories):
 
 
 def test_customer_invalid_uuid(client):
-    response = client.get(
-        "/api/crm/customers/not-a-valid-uuid"
-    )
+    response = client.get("/api/crm/customers/not-a-valid-uuid")
 
     assert response.status_code == 422
 
 
 def test_lead_invalid_uuid(client):
-    response = client.get(
-        "/api/crm/leads/not-a-valid-uuid"
-    )
+    response = client.get("/api/crm/leads/not-a-valid-uuid")
 
     assert response.status_code == 422

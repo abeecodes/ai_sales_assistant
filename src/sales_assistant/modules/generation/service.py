@@ -1,4 +1,3 @@
-
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,8 +26,7 @@ class RetrievalPipelineProtocol(Protocol):
     async def run(
         self,
         request: RetrievalRequest,
-    ) -> AssembledContext:
-        ...
+    ) -> AssembledContext: ...
 
 
 class GenerationService:
@@ -48,8 +46,7 @@ class GenerationService:
 
         if retrieval_pipeline is None and session is None:
             raise ValueError(
-                "A database session is required when no "
-                "retrieval pipeline is provided."
+                "A database session is required when no retrieval pipeline is provided."
             )
 
         self.retrieval_pipeline = (
@@ -68,9 +65,7 @@ class GenerationService:
     ) -> GenerationResponse:
 
         # Step 1: Retrieve and assemble relevant knowledge.
-        context = await self.retrieval_pipeline.run(
-            request.to_retrieval_request()
-        )
+        context = await self.retrieval_pipeline.run(request.to_retrieval_request())
 
         # Step 2: Do not generate unsupported answers.
         if not context.context_text.strip():
@@ -105,7 +100,6 @@ class GenerationService:
         seen_sources = set()
 
         for block in context.blocks:
-
             source_key = (
                 block.source_url,
                 block.document_version_id,
@@ -120,9 +114,7 @@ class GenerationService:
                 SourceReference(
                     document_title=block.document_title,
                     source_url=block.source_url,
-                    document_version_id=str(
-                        block.document_version_id
-                    ),
+                    document_version_id=str(block.document_version_id),
                     chunk_indices=block.chunk_indices,
                 )
             )

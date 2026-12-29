@@ -1,4 +1,3 @@
-
 import re
 from urllib.parse import urlparse
 
@@ -241,9 +240,7 @@ class BusinessMetadataExtractor:
         headings: list[str],
     ) -> str:
 
-        text = " ".join(
-            [source_url, title, " ".join(headings)]
-        ).lower()
+        text = " ".join([source_url, title, " ".join(headings)]).lower()
 
         parsed_url = urlparse(source_url)
         path = parsed_url.path.lower()
@@ -254,10 +251,7 @@ class BusinessMetadataExtractor:
         if "/services" in path or "our services" in text:
             return "service"
 
-        if any(
-            term in path
-            for term in ["/blog", "/news", "/articles"]
-        ):
+        if any(term in path for term in ["/blog", "/news", "/articles"]):
             return "blog"
 
         if any(

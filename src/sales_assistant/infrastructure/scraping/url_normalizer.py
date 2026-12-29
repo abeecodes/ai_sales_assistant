@@ -1,4 +1,3 @@
-
 from urllib.parse import (
     parse_qsl,
     urlencode,
@@ -36,10 +35,7 @@ def normalize_url(url: str, base_url: str | None = None) -> str:
 
     # Remove default ports.
     port = parsed.port
-    if port and not (
-        (scheme == "http" and port == 80)
-        or (scheme == "https" and port == 443)
-    ):
+    if port and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
         netloc = f"{hostname}:{port}"
     else:
         netloc = hostname
@@ -51,8 +47,7 @@ def normalize_url(url: str, base_url: str | None = None) -> str:
             parsed.query,
             keep_blank_values=True,
         )
-        if key.lower() not in TRACKING_PARAMETERS
-        and not key.lower().startswith(TRACKING_PREFIXES)
+        if key.lower() not in TRACKING_PARAMETERS and not key.lower().startswith(TRACKING_PREFIXES)
     ]
 
     query = urlencode(query_items, doseq=True)

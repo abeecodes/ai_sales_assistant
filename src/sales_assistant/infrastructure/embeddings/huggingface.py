@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from functools import cached_property
@@ -58,9 +57,7 @@ class HuggingFaceEmbeddingProvider:
             return []
 
         if any(not isinstance(text, str) or not text.strip() for text in texts):
-            raise ValueError(
-                "All input texts must be non-empty strings."
-            )
+            raise ValueError("All input texts must be non-empty strings.")
 
         embeddings = self.model.encode(
             texts,

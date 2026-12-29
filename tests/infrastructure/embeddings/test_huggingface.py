@@ -1,4 +1,3 @@
-
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -23,10 +22,7 @@ def test_empty_string_is_rejected(provider):
         provider.embed_texts([""])
 
 
-@patch(
-    "sales_assistant.infrastructure.embeddings.huggingface."
-    "SentenceTransformer"
-)
+@patch("sales_assistant.infrastructure.embeddings.huggingface.SentenceTransformer")
 def test_model_loads_with_configured_settings(mock_model_class, provider):
 
     mock_model = MagicMock()
@@ -45,10 +41,7 @@ def test_model_loads_with_configured_settings(mock_model_class, provider):
     )
 
 
-@patch(
-    "sales_assistant.infrastructure.embeddings.huggingface."
-    "SentenceTransformer"
-)
+@patch("sales_assistant.infrastructure.embeddings.huggingface.SentenceTransformer")
 def test_embed_texts_returns_384_dimensional_vectors(
     mock_model_class,
     provider,
@@ -64,10 +57,12 @@ def test_embed_texts_returns_384_dimensional_vectors(
 
     mock_model_class.return_value = mock_model
 
-    embeddings = provider.embed_texts([
-        "Dubai Mainland company formation",
-        "Business licensing requirements",
-    ])
+    embeddings = provider.embed_texts(
+        [
+            "Dubai Mainland company formation",
+            "Business licensing requirements",
+        ]
+    )
 
     assert len(embeddings) == 2
     assert len(embeddings[0]) == 384
@@ -76,10 +71,7 @@ def test_embed_texts_returns_384_dimensional_vectors(
     mock_model.encode.assert_called_once()
 
 
-@patch(
-    "sales_assistant.infrastructure.embeddings.huggingface."
-    "SentenceTransformer"
-)
+@patch("sales_assistant.infrastructure.embeddings.huggingface.SentenceTransformer")
 def test_dimension_mismatch_raises_error(
     mock_model_class,
     provider,
@@ -94,10 +86,7 @@ def test_dimension_mismatch_raises_error(
         provider.model
 
 
-@patch(
-    "sales_assistant.infrastructure.embeddings.huggingface."
-    "SentenceTransformer"
-)
+@patch("sales_assistant.infrastructure.embeddings.huggingface.SentenceTransformer")
 def test_invalid_embedding_values_are_rejected(
     mock_model_class,
     provider,

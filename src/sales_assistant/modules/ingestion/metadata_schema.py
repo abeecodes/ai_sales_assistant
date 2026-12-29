@@ -1,4 +1,3 @@
-
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -46,9 +45,7 @@ class BusinessMetadata(BaseModel):
     jurisdiction: list[Jurisdiction] = Field(default_factory=list)
 
     # Jurisdictions mentioned, but not necessarily applicable.
-    jurisdictions_mentioned: list[Jurisdiction] = Field(
-        default_factory=list
-    )
+    jurisdictions_mentioned: list[Jurisdiction] = Field(default_factory=list)
 
     business_activity: list[str] = Field(default_factory=list)
 
@@ -67,6 +64,4 @@ class MetadataProvenance(BaseModel):
 
 class PageMetadata(BaseModel):
     business_metadata: BusinessMetadata
-    provenance: MetadataProvenance = Field(
-        default_factory=MetadataProvenance
-    )
+    provenance: MetadataProvenance = Field(default_factory=MetadataProvenance)

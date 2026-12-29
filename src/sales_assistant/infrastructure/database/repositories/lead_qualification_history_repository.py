@@ -1,4 +1,3 @@
-
 from typing import Any
 from uuid import UUID
 
@@ -56,9 +55,7 @@ class LeadQualificationHistoryRepository:
         history_id: UUID,
     ) -> LeadQualificationHistory | None:
         result = await self.session.execute(
-            select(LeadQualificationHistory).where(
-                LeadQualificationHistory.id == history_id
-            )
+            select(LeadQualificationHistory).where(LeadQualificationHistory.id == history_id)
         )
 
         return result.scalar_one_or_none()
@@ -106,9 +103,7 @@ class LeadQualificationHistoryRepository:
     ) -> list[LeadQualificationHistory]:
         statement = (
             select(LeadQualificationHistory)
-            .where(
-                LeadQualificationHistory.qualification_id == qualification_id
-            )
+            .where(LeadQualificationHistory.qualification_id == qualification_id)
             .order_by(
                 LeadQualificationHistory.created_at.asc(),
                 LeadQualificationHistory.id.asc(),

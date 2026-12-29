@@ -1,4 +1,3 @@
-
 import httpx
 
 from sales_assistant.core.config import settings
@@ -9,10 +8,7 @@ class WebsiteClient:
         self.client = httpx.AsyncClient(
             headers={
                 "User-Agent": settings.scraper_user_agent,
-                "Accept": (
-                    "text/html,application/pdf,"
-                    "application/xhtml+xml,*/*"
-                ),
+                "Accept": ("text/html,application/pdf,application/xhtml+xml,*/*"),
             },
             timeout=settings.scraper_request_timeout_seconds,
             follow_redirects=True,

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +28,12 @@ from sales_assistant.modules.conversation.customer_information_service import (
 )
 from sales_assistant.modules.conversation.lead_management_service import (
     LeadManagementService,
+)
+from sales_assistant.modules.conversation.meeting_handoff_service import (
+    MeetingHandoffService,
+)
+from sales_assistant.modules.conversation.meeting_intent_extractor import (
+    MeetingIntentExtractor,
 )
 from sales_assistant.modules.conversation.memory_schemas import (
     ConversationMemory,
@@ -96,6 +104,7 @@ class ConversationService:
         history_limit: int = 20,
         customer_information_extractor: CustomerInformationExtractor | None = None,
         customer_information_service: CustomerInformationService | None = None,
+        meeting_intent_extractor: MeetingIntentExtractor | None = None,
     ) -> None:
 
         if history_limit < 1:
@@ -113,9 +122,7 @@ class ConversationService:
         self._owns_generation_service = generation_service is None
 
         self.qualification_extractor = qualification_extractor or QualificationExtractor()
-        self._owns_customer_information_extractor = (
-            customer_information_extractor is None
-        )
+        self._owns_customer_information_extractor = customer_information_extractor is None
 
         self.customer_information_extractor = (
             customer_information_extractor or CustomerInformationExtractor()
@@ -127,6 +134,11 @@ class ConversationService:
         self.qualification_resolver = QualificationResolver()
         self.generation_service = generation_service or GenerationService(session=session)
         self.lead_management_service = LeadManagementService(session)
+        self._owns_meeting_intent_extractor = meeting_intent_extractor is None
+
+        self.meeting_intent_extractor = meeting_intent_extractor or MeetingIntentExtractor()
+
+        self.meeting_handoff_service = MeetingHandoffService(session)
         try:
             self.redis_repository: RedisConversationRepository | None = RedisConversationRepository(
                 redis_client.get_client()
@@ -245,13 +257,35 @@ class ConversationService:
         self._recalculate_memory_topics(memory)
 
         try:
-            await self.redis_repository.save_memory(memory)
+            if cached_memory is None:
+                await self.redis_repository.save_memory_if_absent(memory)
+
+            else:
+                await self.redis_repository.replace_memory_if_unchanged(
+                    conversation_id=conversation_id,
+                    expected_memory=cached_memory,
+                    replacement_memory=memory,
+                )
+
         except Exception:
             logger.exception(
                 "Could not hydrate Redis memory. conversation_id=%s",
                 conversation_id,
             )
+        logger.warning(
+            "HYDRATED MEMORY: status=%s stage=%s",
+            memory.status,
+            memory.current_stage,
+        )
 
+        logger.warning(
+            "CONVERSATION DB: status=%s stage=%s",
+            conversation.status,
+            conversation.current_stage,
+        )
+        # Always return the memory rebuilt from PostgreSQL.
+        # A failed cache replacement must never cause stale data
+        # to be returned to the caller.
         return memory
 
     async def _cache_message(
@@ -337,6 +371,231 @@ class ConversationService:
             await self.session.rollback()
             raise
 
+    @staticmethod
+    def _parse_meeting_datetime(
+        value: str | None,
+        timezone_name: str | None,
+    ) -> datetime | None:
+        """
+        Parse an ISO-8601 meeting datetime.
+
+        Natural-language expressions are not converted here.
+        They must first be resolved into a precise datetime.
+        """
+
+        if not value:
+            return None
+
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            if not timezone_name:
+                return None
+
+            try:
+                parsed = parsed.replace(tzinfo=ZoneInfo(timezone_name))
+            except Exception:
+                return None
+
+        return parsed
+
+    async def _process_meeting_intent(
+        self,
+        *,
+        conversation,
+        latest_message: str,
+        history: list[ChatMessage],
+    ) -> str | None:
+        """
+        Maintain meeting intent and preferences across messages.
+
+        Returns a customer-facing response override when
+        the conversation requires a meeting-related response.
+        """
+
+        extracted = await self.meeting_intent_extractor.extract(
+            latest_message=latest_message,
+            history=history,
+        )
+
+        if extracted.confidence_score < 0.70:
+            return None
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        intent = extracted.intent
+
+        if intent == "consultation_interest":
+            meeting_state["consultation_interest"] = True
+
+            metadata["meeting_state"] = meeting_state
+
+            await self.conversation_repository.update_metadata(
+                conversation.id,
+                metadata,
+            )
+
+            await self.conversation_repository.update_stage(
+                conversation.id,
+                "consultation_offered",
+            )
+
+            await self.session.commit()
+
+            return (
+                "I'd be happy to arrange a one-to-one consultation "
+                "with our InZone team. Would you like me to arrange one?"
+            )
+
+        if intent == "consultation_rejection":
+            meeting_state["consultation_accepted"] = False
+            meeting_state["consultation_rejected"] = True
+
+            metadata["meeting_state"] = meeting_state
+
+            await self.conversation_repository.update_metadata(
+                conversation.id,
+                metadata,
+            )
+
+            await self.session.commit()
+
+            return "No problem. We can continue discussing your business setup requirements here."
+
+        if intent == "consultation_acceptance":
+            meeting_state["consultation_accepted"] = True
+            meeting_state["consultation_rejected"] = False
+
+            await self.conversation_repository.update_stage(
+                conversation.id,
+                "consultation_accepted",
+            )
+
+        if extracted.meeting_method is not None:
+            meeting_state["meeting_method"] = extracted.meeting_method
+
+        if extracted.preferred_datetime is not None:
+            meeting_state["preferred_datetime"] = extracted.preferred_datetime
+
+        if extracted.timezone_name is not None:
+            meeting_state["timezone_name"] = extracted.timezone_name
+
+        metadata["meeting_state"] = meeting_state
+
+        await self.conversation_repository.update_metadata(
+            conversation.id,
+            metadata,
+        )
+
+        await self.session.commit()
+
+        if intent == "meeting_cancellation":
+            meeting_id = meeting_state.get("meeting_id") or dict(
+                metadata.get("sales_handoff", {})
+            ).get("meeting_id")
+
+            if meeting_id:
+                try:
+                    await self.meeting_handoff_service.meeting_service.cancel_meeting(
+                        UUID(str(meeting_id))
+                    )
+                    await self.session.commit()
+
+                    meeting_state["meeting_status"] = "cancelled"
+                    meeting_state["meeting_id"] = str(meeting_id)
+
+                    metadata["meeting_state"] = meeting_state
+
+                    await self.conversation_repository.update_metadata(
+                        conversation.id,
+                        metadata,
+                    )
+
+                    await self.session.commit()
+
+                except ValueError:
+                    await self.session.rollback()
+                    return (
+                        "I couldn't cancel that meeting request. "
+                        "Please let me know if you'd like the InZone "
+                        "team to assist."
+                    )
+
+            return "Your meeting cancellation request has been processed."
+
+        if not meeting_state.get("consultation_accepted"):
+            return None
+
+        meeting_method = meeting_state.get("meeting_method")
+        datetime_expression = meeting_state.get("preferred_datetime")
+        timezone_name = meeting_state.get("timezone_name", "Asia/Dubai")
+
+        if not meeting_method:
+            return "Certainly. Would you prefer a phone call or a Google Meet consultation?"
+
+        if not datetime_expression:
+            return (
+                "Great. What date and time would work best for you? "
+                "Please mention UAE time if possible."
+            )
+
+        preferred_datetime = self._parse_meeting_datetime(
+            datetime_expression,
+            timezone_name,
+        )
+
+        if preferred_datetime is None:
+            return (
+                "Could you confirm the exact calendar date and time "
+                "for the consultation? Please specify UAE time."
+            )
+
+        # Re-fetch the conversation to get the latest CRM links.
+        refreshed_conversation = await self.conversation_repository.get_by_id(conversation.id)
+
+        if refreshed_conversation is None:
+            raise ValueError("Conversation not found.")
+
+        customer_id = refreshed_conversation.customer_id
+
+        if customer_id is None:
+            return (
+                "Before I submit the consultation request, "
+                "could you share your name and either your email "
+                "address or phone number?"
+            )
+
+        meeting = await self.meeting_handoff_service.request_sales_consultation(
+            conversation_id=conversation.id,
+            customer_id=customer_id,
+            lead_id=refreshed_conversation.lead_id,
+            preferred_datetime=preferred_datetime,
+            meeting_method=meeting_method,
+            timezone_name=timezone_name,
+        )
+
+        meeting_state["meeting_id"] = str(meeting.id)
+        meeting_state["meeting_status"] = meeting.status
+        meeting_state["meeting_requested"] = True
+
+        metadata["meeting_state"] = meeting_state
+
+        await self.conversation_repository.update_metadata(
+            conversation.id,
+            metadata,
+        )
+
+        await self.session.commit()
+
+        return (
+            "Your consultation request has been submitted to the "
+            "InZone team. The team will confirm the meeting details."
+        )
+
     async def process_message(
         self,
         request: ConversationMessageRequest,
@@ -420,11 +679,9 @@ class ConversationService:
             # 4. Extract and persist customer information
             # --------------------------------------------------
 
-            extracted_customer_information = (
-                await self.customer_information_extractor.extract(
-                    latest_message=request.message,
-                    history=history,
-                )
+            extracted_customer_information = await self.customer_information_extractor.extract(
+                latest_message=request.message,
+                history=history,
             )
 
             if extracted_customer_information:
@@ -433,6 +690,9 @@ class ConversationService:
                     information=extracted_customer_information,
                     source="conversation_extraction",
                 )
+
+                # Persist customer information independently of qualification extraction.
+                await self.session.commit()
 
                 if customer is not None:
                     logger.info(
@@ -473,12 +733,6 @@ class ConversationService:
                 if resolved is None:
                     continue
 
-                # Determine whether the qualification actually changed.
-                qualification_changed = (
-                    existing is None
-                    or existing.value != resolved.value
-                    or existing.status != resolved.status
-                )
                 # Capture old values BEFORE updating the ORM object.
                 previous_value = existing.value if existing is not None else None
                 previous_status = existing.status if existing is not None else None
@@ -522,9 +776,7 @@ class ConversationService:
             await self.session.commit()
             # Synchronise business qualifications to the lead
 
-            await self.lead_management_service.sync_conversation_qualifications(
-                conversation_id
-            )
+            await self.lead_management_service.sync_conversation_qualifications(conversation_id)
 
             await self.session.commit()
 
@@ -534,16 +786,41 @@ class ConversationService:
                     conversation_id,
                     qualification,
                 )
+            # --------------------------------------------------
+            # Meeting intent and handoff processing
+            # --------------------------------------------------
 
+            meeting_response = await self._process_meeting_intent(
+                conversation=conversation,
+                latest_message=request.message,
+                history=history,
+            )
             # --------------------------------------------------
             # 6. Generate customer-facing response using RAG
             # --------------------------------------------------
 
-            generation_response = await self.generation_service.generate(
-                GenerationRequest(
-                    query=request.message,
+            if meeting_response is not None:
+                response_content = meeting_response
+
+                generation_metadata = {
+                    "response_type": "meeting_orchestration",
+                }
+
+            else:
+                generation_response = await self.generation_service.generate(
+                    GenerationRequest(
+                        query=request.message,
+                    )
                 )
-            )
+
+                response_content = generation_response.answer
+
+                generation_metadata = {
+                    "provider": generation_response.provider,
+                    "model": generation_response.model,
+                    "retrieval_chunks": generation_response.retrieval_chunks,
+                    "context_blocks": generation_response.context_blocks,
+                }
 
             # --------------------------------------------------
             # 7. Persist assistant response
@@ -552,13 +829,8 @@ class ConversationService:
             assistant_message = await self.message_repository.create(
                 conversation_id=conversation_id,
                 role="assistant",
-                content=generation_response.answer,
-                message_metadata={
-                    "provider": generation_response.provider,
-                    "model": generation_response.model,
-                    "retrieval_chunks": generation_response.retrieval_chunks,
-                    "context_blocks": generation_response.context_blocks,
-                },
+                content=response_content,
+                message_metadata=generation_metadata,
             )
 
             await self.conversation_repository.touch(conversation_id)
@@ -711,3 +983,5 @@ class ConversationService:
             await self.generation_service.close()
         if self._owns_customer_information_extractor:
             await self.customer_information_extractor.close()
+        if self._owns_meeting_intent_extractor:
+            await self.meeting_intent_extractor.close()

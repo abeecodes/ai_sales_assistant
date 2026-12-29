@@ -1,4 +1,3 @@
-
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -28,10 +27,10 @@ QueryIntent = Literal[
 class BusinessEntities(BaseModel):
     jurisdiction: Jurisdiction = "unspecified"
 
-    jurisdictions_mentioned: list[
-        Literal["mainland", "free_zone", "offshore"]
-    ] = Field(default_factory=list)
-    
+    jurisdictions_mentioned: list[Literal["mainland", "free_zone", "offshore"]] = Field(
+        default_factory=list
+    )
+
     location: str | None = None
 
     business_activity: str | None = None
@@ -68,22 +67,14 @@ class QueryUnderstandingResponse(BaseModel):
 
     @model_validator(mode="after")
     def validate_clarification(self):
-        if (
-            self.needs_clarification
-            and not self.clarification_question
-        ):
+        if self.needs_clarification and not self.clarification_question:
             raise ValueError(
-                "A clarification question is required "
-                "when needs_clarification is True."
+                "A clarification question is required when needs_clarification is True."
             )
 
-        if (
-            not self.needs_clarification
-            and self.clarification_question
-        ):
+        if not self.needs_clarification and self.clarification_question:
             raise ValueError(
-                "Clarification question must be None "
-                "when clarification is not required."
+                "Clarification question must be None when clarification is not required."
             )
 
         return self

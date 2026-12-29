@@ -1,5 +1,3 @@
-
-
 from sales_assistant.modules.query_understanding.metadata_filter_builder import (
     build_metadata_filters,
 )

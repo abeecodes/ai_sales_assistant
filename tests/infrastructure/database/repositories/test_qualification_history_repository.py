@@ -166,8 +166,7 @@ async def test_multiple_changes_remain_separately_stored(db_session):
     assert len(history) == 3
 
     recorded_changes = {
-        (item.previous_value, item.new_value, item.is_correction)
-        for item in history
+        (item.previous_value, item.new_value, item.is_correction) for item in history
     }
 
     expected_changes = {

@@ -1,4 +1,3 @@
-
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -17,9 +16,11 @@ def provider():
         close=AsyncMock(),
     )
 
+
 @pytest.fixture
 def extractor(provider):
     return CustomerInformationExtractor(provider=provider)
+
 
 @pytest.mark.asyncio
 async def test_extracts_valid_customer_information(extractor, provider):
@@ -52,8 +53,7 @@ async def test_extracts_valid_customer_information(extractor, provider):
 
     result = await extractor.extract(
         latest_message=(
-            "My name is John Smith. My email is john@example.com. "
-            "I prefer Google Meet."
+            "My name is John Smith. My email is john@example.com. I prefer Google Meet."
         )
     )
 
@@ -65,20 +65,18 @@ async def test_extracts_valid_customer_information(extractor, provider):
     assert result[2].field_name == "preferred_contact_method"
     assert result[2].value == "google_meet"
 
+
 @pytest.mark.asyncio
 async def test_returns_empty_list_when_no_information_found(
     extractor,
     provider,
 ):
-    provider.generate.return_value = SimpleNamespace(
-        content='{"information": []}'
-    )
+    provider.generate.return_value = SimpleNamespace(content='{"information": []}')
 
-    result = await extractor.extract(
-        latest_message="I want to open a company in Dubai."
-    )
+    result = await extractor.extract(latest_message="I want to open a company in Dubai.")
 
     assert result == []
+
 
 @pytest.mark.asyncio
 async def test_supports_markdown_json_response(extractor, provider):
@@ -97,12 +95,11 @@ async def test_supports_markdown_json_response(extractor, provider):
         ```"""
     )
 
-    result = await extractor.extract(
-        latest_message="My company is ABC Trading."
-    )
+    result = await extractor.extract(latest_message="My company is ABC Trading.")
 
     assert len(result) == 1
     assert result[0].field_name == "company_name"
+
 
 @pytest.mark.asyncio
 async def test_extracts_correction(extractor, provider):
@@ -121,34 +118,27 @@ async def test_extracts_correction(extractor, provider):
         """
     )
 
-    result = await extractor.extract(
-        latest_message="Correction, my email is new@example.com."
-    )
+    result = await extractor.extract(latest_message="Correction, my email is new@example.com.")
 
     assert result[0].is_correction is True
     assert result[0].value == "new@example.com"
 
+
 @pytest.mark.asyncio
 async def test_rejects_invalid_json(extractor, provider):
-    provider.generate.return_value = SimpleNamespace(
-        content="This is not JSON."
-    )
+    provider.generate.return_value = SimpleNamespace(content="This is not JSON.")
 
     with pytest.raises(ValueError, match="invalid JSON"):
-        await extractor.extract(
-            latest_message="My name is John."
-        )
+        await extractor.extract(latest_message="My name is John.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_missing_information_list(extractor, provider):
-    provider.generate.return_value = SimpleNamespace(
-        content='{"customer": "John"}'
-    )
+    provider.generate.return_value = SimpleNamespace(content='{"customer": "John"}')
 
     with pytest.raises(ValueError, match="information list"):
-        await extractor.extract(
-            latest_message="My name is John."
-        )
+        await extractor.extract(latest_message="My name is John.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_invalid_field_name(extractor, provider):
@@ -171,9 +161,8 @@ async def test_rejects_invalid_field_name(extractor, provider):
         ValueError,
         match="Invalid customer information",
     ):
-        await extractor.extract(
-            latest_message="I live in Dubai."
-        )
+        await extractor.extract(latest_message="I live in Dubai.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_invalid_confidence_score(extractor, provider):
@@ -196,9 +185,8 @@ async def test_rejects_invalid_confidence_score(extractor, provider):
         ValueError,
         match="Invalid customer information",
     ):
-        await extractor.extract(
-            latest_message="My name is John Smith."
-        )
+        await extractor.extract(latest_message="My name is John Smith.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_empty_value(extractor, provider):
@@ -218,9 +206,8 @@ async def test_rejects_empty_value(extractor, provider):
     )
 
     with pytest.raises(ValueError, match="cannot be empty"):
-        await extractor.extract(
-            latest_message="My name is John."
-        )
+        await extractor.extract(latest_message="My name is John.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_invalid_contact_method(extractor, provider):
@@ -243,9 +230,8 @@ async def test_rejects_invalid_contact_method(extractor, provider):
         ValueError,
         match="Unsupported preferred contact method",
     ):
-        await extractor.extract(
-            latest_message="Contact me on WhatsApp."
-        )
+        await extractor.extract(latest_message="Contact me on WhatsApp.")
+
 
 @pytest.mark.asyncio
 async def test_normalizes_contact_method(extractor, provider):
@@ -264,11 +250,10 @@ async def test_normalizes_contact_method(extractor, provider):
         """
     )
 
-    result = await extractor.extract(
-        latest_message="I prefer a phone call."
-    )
+    result = await extractor.extract(latest_message="I prefer a phone call.")
 
     assert result[0].value == "phone"
+
 
 @pytest.mark.asyncio
 async def test_rejects_duplicate_fields(extractor, provider):
@@ -294,15 +279,12 @@ async def test_rejects_duplicate_fields(extractor, provider):
     )
 
     with pytest.raises(ValueError, match="Duplicate"):
-        await extractor.extract(
-            latest_message="My email is second@example.com."
-        )
+        await extractor.extract(latest_message="My email is second@example.com.")
+
 
 @pytest.mark.asyncio
 async def test_passes_history_to_provider(extractor, provider):
-    provider.generate.return_value = SimpleNamespace(
-        content='{"information": []}'
-    )
+    provider.generate.return_value = SimpleNamespace(content='{"information": []}')
 
     history = [
         ChatMessage(role="user", content="My name is John."),
@@ -318,9 +300,8 @@ async def test_passes_history_to_provider(extractor, provider):
 
     assert request.messages[1].content == "My name is John."
     assert request.messages[2].content == "Thank you, John."
-    assert request.messages[3].content == (
-        "My email is john@example.com."
-    )
+    assert request.messages[3].content == ("My email is john@example.com.")
+
 
 @pytest.mark.asyncio
 async def test_rejects_empty_latest_message(extractor, provider):
@@ -331,6 +312,7 @@ async def test_rejects_empty_latest_message(extractor, provider):
         await extractor.extract(latest_message="   ")
 
     provider.generate.assert_not_called()
+
 
 @pytest.mark.asyncio
 async def test_close_closes_provider(extractor, provider):

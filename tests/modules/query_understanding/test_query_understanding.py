@@ -1,4 +1,3 @@
-
 import json
 
 import pytest
@@ -14,7 +13,6 @@ from sales_assistant.modules.query_understanding.service import (
 
 
 class MockLLMProvider:
-
     async def generate(self, request):
 
         response = {
@@ -54,15 +52,10 @@ class MockLLMProvider:
 @pytest.mark.asyncio
 async def test_query_understanding_service():
 
-    service = QueryUnderstandingService(
-        provider=MockLLMProvider()
-    )
+    service = QueryUnderstandingService(provider=MockLLMProvider())
 
     request = QueryUnderstandingRequest(
-        query=(
-            "I want to start a mainland company in Dubai. "
-            "What documents do I need?"
-        )
+        query=("I want to start a mainland company in Dubai. What documents do I need?")
     )
 
     result = await service.understand(request)
@@ -81,13 +74,10 @@ async def test_query_understanding_service():
 def test_clarification_validation():
 
     with pytest.raises(ValueError):
-
         QueryUnderstandingResponse(
             original_query="I want to start a business.",
             intent="business_setup",
-            entities={
-                "jurisdiction": "unspecified"
-            },
+            entities={"jurisdiction": "unspecified"},
             keywords=["business setup"],
             expanded_queries=["Starting a business"],
             needs_clarification=True,
@@ -98,5 +88,4 @@ def test_clarification_validation():
 def test_query_request_validation():
 
     with pytest.raises(ValueError):
-
         QueryUnderstandingRequest(query="ab")

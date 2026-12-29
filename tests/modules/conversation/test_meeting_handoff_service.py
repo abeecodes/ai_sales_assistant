@@ -1,4 +1,3 @@
-
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -37,11 +36,9 @@ async def test_creates_meeting_after_acceptance(service):
     customer_id = uuid4()
     meeting = SimpleNamespace(id=uuid4(), status="requested")
 
-    service.conversation_repository.get_active.return_value = (
-        SimpleNamespace(
-            id=conversation_id,
-            metadata_json={},
-        )
+    service.conversation_repository.get_active.return_value = SimpleNamespace(
+        id=conversation_id,
+        metadata_json={},
     )
 
     service.meeting_service.request_meeting.return_value = meeting
@@ -49,8 +46,7 @@ async def test_creates_meeting_after_acceptance(service):
     result = await service.request_sales_consultation(
         conversation_id=conversation_id,
         customer_id=customer_id,
-        preferred_datetime=datetime.now(UTC)
-        + timedelta(days=2),
+        preferred_datetime=datetime.now(UTC) + timedelta(days=2),
         meeting_method="google_meet",
     )
 
@@ -71,8 +67,7 @@ async def test_rejects_inactive_conversation(service):
         await service.request_sales_consultation(
             conversation_id=uuid4(),
             customer_id=uuid4(),
-            preferred_datetime=datetime.now(UTC)
-            + timedelta(days=2),
+            preferred_datetime=datetime.now(UTC) + timedelta(days=2),
             meeting_method="phone",
         )
 
@@ -83,15 +78,13 @@ async def test_rejects_inactive_conversation(service):
 async def test_prevents_duplicate_active_meeting(service):
     conversation_id = uuid4()
 
-    service.conversation_repository.get_active.return_value = (
-        SimpleNamespace(
-            id=conversation_id,
-            metadata_json={
-                "sales_handoff": {
-                    "meeting_requested": True,
-                }
-            },
-        )
+    service.conversation_repository.get_active.return_value = SimpleNamespace(
+        id=conversation_id,
+        metadata_json={
+            "sales_handoff": {
+                "meeting_requested": True,
+            }
+        },
     )
 
     service.meeting_repository.get_by_conversation.return_value = [
@@ -102,8 +95,7 @@ async def test_prevents_duplicate_active_meeting(service):
         await service.request_sales_consultation(
             conversation_id=conversation_id,
             customer_id=uuid4(),
-            preferred_datetime=datetime.now(UTC)
-            + timedelta(days=2),
+            preferred_datetime=datetime.now(UTC) + timedelta(days=2),
             meeting_method="phone",
         )
 
@@ -115,15 +107,13 @@ async def test_allows_new_request_after_previous_meeting_cancelled(service):
     conversation_id = uuid4()
     meeting = SimpleNamespace(id=uuid4(), status="requested")
 
-    service.conversation_repository.get_active.return_value = (
-        SimpleNamespace(
-            id=conversation_id,
-            metadata_json={
-                "sales_handoff": {
-                    "meeting_requested": True,
-                }
-            },
-        )
+    service.conversation_repository.get_active.return_value = SimpleNamespace(
+        id=conversation_id,
+        metadata_json={
+            "sales_handoff": {
+                "meeting_requested": True,
+            }
+        },
     )
 
     service.meeting_repository.get_by_conversation.return_value = [
@@ -135,8 +125,7 @@ async def test_allows_new_request_after_previous_meeting_cancelled(service):
     result = await service.request_sales_consultation(
         conversation_id=conversation_id,
         customer_id=uuid4(),
-        preferred_datetime=datetime.now(UTC)
-        + timedelta(days=2),
+        preferred_datetime=datetime.now(UTC) + timedelta(days=2),
         meeting_method="phone",
     )
 

@@ -1,4 +1,3 @@
-
 import pytest
 
 from sales_assistant.modules.evaluation.metrics import (

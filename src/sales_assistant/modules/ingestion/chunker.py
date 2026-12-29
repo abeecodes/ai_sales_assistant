@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -39,9 +38,7 @@ class DocumentChunker:
             raise ValueError("Chunk overlap cannot be negative.")
 
         if chunk_overlap >= chunk_size:
-            raise ValueError(
-                "Chunk overlap must be smaller than chunk size."
-            )
+            raise ValueError("Chunk overlap must be smaller than chunk size.")
 
         self.tokenizer = tokenizer
         self.chunk_size = chunk_size
@@ -71,9 +68,7 @@ class DocumentChunker:
             return []
 
         if len(token_ids) != len(offsets):
-            raise ValueError(
-                "Tokenizer returned mismatched token IDs and offsets."
-            )
+            raise ValueError("Tokenizer returned mismatched token IDs and offsets.")
 
         chunks: list[TextChunk] = []
 
@@ -82,7 +77,6 @@ class DocumentChunker:
         start_token = 0
 
         while start_token < len(token_ids):
-
             end_token = min(
                 start_token + self.chunk_size,
                 len(token_ids),
@@ -113,14 +107,11 @@ class DocumentChunker:
 def get_document_chunker() -> DocumentChunker:
     """Create a chunker using the configured embedding tokenizer."""
 
-    tokenizer = AutoTokenizer.from_pretrained(
-        settings.embedding_model
-    )
+    tokenizer = AutoTokenizer.from_pretrained(settings.embedding_model)
 
     if not tokenizer.is_fast:
         raise ValueError(
-            "DocumentChunker requires a fast tokenizer "
-            "to preserve original text boundaries."
+            "DocumentChunker requires a fast tokenizer to preserve original text boundaries."
         )
 
     return DocumentChunker(

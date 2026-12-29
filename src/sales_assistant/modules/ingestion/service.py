@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -49,17 +48,11 @@ def extract_heading_texts(headings: list[Any]) -> list[str]:
     result = []
 
     for heading in headings:
-
         if isinstance(heading, str):
             value = heading
 
         elif isinstance(heading, dict):
-            value = (
-                heading.get("text")
-                or heading.get("content")
-                or heading.get("title")
-                or ""
-            )
+            value = heading.get("text") or heading.get("content") or heading.get("title") or ""
 
         else:
             value = ""
@@ -80,7 +73,6 @@ async def ingest_html_page(
     html: str,
     http_status: int,
 ) -> IngestionResult:
-
     """
     Process an already-fetched HTML page.
 
@@ -102,9 +94,7 @@ async def ingest_html_page(
     # --------------------------------------------------
 
     if not 200 <= http_status < 300:
-        raise ValueError(
-            f"Cannot ingest unsuccessful HTTP response: {http_status}"
-        )
+        raise ValueError(f"Cannot ingest unsuccessful HTTP response: {http_status}")
 
     if not html or not html.strip():
         raise ValueError("HTML response is empty")
@@ -126,39 +116,27 @@ async def ingest_html_page(
     # 3. Normalize structured content
     # --------------------------------------------------
 
-    normalized_blocks = normalize_blocks(
-        extracted_blocks
-    )
+    normalized_blocks = normalize_blocks(extracted_blocks)
 
     if not normalized_blocks:
-        raise ValueError(
-            f"No meaningful content extracted from: {page_url}"
-        )
+        raise ValueError(f"No meaningful content extracted from: {page_url}")
 
     # --------------------------------------------------
     # 4. Build readable document content
     # --------------------------------------------------
 
-    cleaned_content = build_cleaned_content(
-        normalized_blocks
-    )
+    cleaned_content = build_cleaned_content(normalized_blocks)
 
     if not cleaned_content.strip():
-        raise ValueError(
-            f"Normalized content is empty: {page_url}"
-        )
+        raise ValueError(f"Normalized content is empty: {page_url}")
 
     # --------------------------------------------------
     # 5. Generate deterministic content hash
     # --------------------------------------------------
 
-    serialized_content = serialize_blocks(
-        normalized_blocks
-    )
+    serialized_content = serialize_blocks(normalized_blocks)
 
-    content_hash = generate_content_hash(
-        serialized_content
-    )
+    content_hash = generate_content_hash(serialized_content)
 
     # --------------------------------------------------
     # 6. Extract page structure
@@ -192,16 +170,10 @@ async def ingest_html_page(
         "table_count": len(tables),
         "link_count": len(links),
         "content_hash_algorithm": "sha256",
-
         # Structured business metadata.
-        "business_metadata": (
-            page_metadata.business_metadata.model_dump()
-        ),
-
+        "business_metadata": (page_metadata.business_metadata.model_dump()),
         # Classifier provenance.
-        "metadata_provenance": (
-            page_metadata.provenance.model_dump()
-        ),
+        "metadata_provenance": (page_metadata.provenance.model_dump()),
     }
 
     # --------------------------------------------------
