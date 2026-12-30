@@ -94,7 +94,8 @@ class ConversationStateResponse(BaseModel):
     conversation_id: UUID
     status: ConversationStatus
     current_stage: str
-
+    customer_id: UUID | None = None
+    lead_id: UUID | None = None
     qualifications: list[ConversationQualificationResponse] = Field(default_factory=list)
 
     missing_topics: list[QualificationTopic] = Field(default_factory=list)
@@ -117,7 +118,8 @@ class ConversationHistoryResponse(BaseModel):
     conversation_id: UUID
     status: ConversationStatus
     current_stage: str
-
+    customer_id: UUID | None = None
+    lead_id: UUID | None = None
     messages: list[ConversationMessageResponse] = Field(default_factory=list)
 
     qualifications: list[ConversationQualificationResponse] = Field(default_factory=list)

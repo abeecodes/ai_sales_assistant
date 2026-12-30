@@ -53,6 +53,12 @@ if "loaded_conversation_id" not in st.session_state:
 if "conversation_state" not in st.session_state:
     st.session_state.conversation_state = None
 
+if "customer_id" not in st.session_state:
+    st.session_state.customer_id = None
+
+if "lead_id" not in st.session_state:
+    st.session_state.lead_id = None
+
 
 # --------------------------------------------------
 # API communication
@@ -106,7 +112,8 @@ def load_conversation(conversation_id: str) -> None:
         "GET",
         f"{CONVERSATION_ENDPOINT}/{conversation_id}/history",
     )
-
+    st.session_state.customer_id = result.get("customer_id")
+    st.session_state.lead_id = result.get("lead_id")
     messages = []
 
     for item in result.get("messages", []):
@@ -134,6 +141,9 @@ def load_conversation(conversation_id: str) -> None:
 
     st.session_state.messages = messages
     st.session_state.conversation_state = result
+    state = result["state"]
+    st.session_state.customer_id = state.get("customer_id")
+    st.session_state.lead_id = state.get("lead_id")
     st.session_state.loaded_conversation_id = conversation_id
 
 
@@ -279,6 +289,8 @@ with st.sidebar:
         st.session_state.loaded_conversation_id = None
         st.session_state.messages = []
         st.session_state.conversation_state = None
+        st.session_state.customer_id = None
+        st.session_state.lead_id = None
 
         if "conversation_id" in st.query_params:
             del st.query_params["conversation_id"]

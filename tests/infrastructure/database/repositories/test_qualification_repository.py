@@ -349,3 +349,149 @@ async def test_provided_qualification_can_be_updated_normally(db_session):
 
     assert updated.value == "AED 50000"
     assert updated.status == "provided"
+
+@pytest.mark.asyncio
+async def test_initialize_defaults_preserves_existing_qualification(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+        confidence_score=0.95,
+    )
+
+    await qualification_repository.initialize_defaults(conversation.id)
+
+    budget = await qualification_repository.get_by_topic(
+        conversation.id,
+        "budget",
+    )
+
+    assert budget is not None
+    assert budget.value == "AED 50000"
+    assert budget.status == "provided"
+    assert budget.confidence_score == 0.95
+
+    qualifications = await qualification_repository.get_all(conversation.id)
+    assert len(qualifications) == 6
+
+
+@pytest.mark.asyncio
+async def test_qualifications_are_isolated_between_conversations(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation_one = await conversation_repository.create()
+    conversation_two = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation_one.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+    )
+
+    await qualification_repository.upsert(
+        conversation_two.id,
+        "budget",
+        "AED 30000",
+        status="provided",
+    )
+
+    first_budget = await qualification_repository.get_by_topic(
+        conversation_one.id,
+        "budget",
+    )
+
+    second_budget = await qualification_repository.get_by_topic(
+        conversation_two.id,
+        "budget",
+    )
+
+    assert first_budget is not None
+    assert second_budget is not None
+    assert first_budget.value == "AED 50000"
+    assert second_budget.value == "AED 30000"
+    assert first_budget.id != second_budget.id
+
+
+@pytest.mark.asyncio
+async def test_updating_one_topic_does_not_change_other_topics(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation = await conversation_repository.create()
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 30000",
+        status="provided",
+    )
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "jurisdiction",
+        "mainland",
+        status="confirmed",
+    )
+
+    await qualification_repository.upsert(
+        conversation.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+    )
+
+    budget = await qualification_repository.get_by_topic(
+        conversation.id,
+        "budget",
+    )
+
+    jurisdiction = await qualification_repository.get_by_topic(
+        conversation.id,
+        "jurisdiction",
+    )
+
+    assert budget is not None
+    assert budget.value == "AED 50000"
+
+    assert jurisdiction is not None
+    assert jurisdiction.value == "mainland"
+    assert jurisdiction.status == "confirmed"
+
+
+@pytest.mark.asyncio
+async def test_get_all_returns_only_current_conversation_qualifications(db_session):
+    conversation_repository = ConversationRepository(db_session)
+    qualification_repository = QualificationRepository(db_session)
+
+    conversation_one = await conversation_repository.create()
+    conversation_two = await conversation_repository.create()
+
+    await qualification_repository.initialize_defaults(conversation_one.id)
+    await qualification_repository.initialize_defaults(conversation_two.id)
+
+    await qualification_repository.upsert(
+        conversation_one.id,
+        "budget",
+        "AED 50000",
+        status="provided",
+    )
+
+    first = await qualification_repository.get_all(conversation_one.id)
+    second = await qualification_repository.get_all(conversation_two.id)
+
+    assert len(first) == 6
+    assert len(second) == 6
+
+    first_budget = next(item for item in first if item.topic == "budget")
+    second_budget = next(item for item in second if item.topic == "budget")
+
+    assert first_budget.value == "AED 50000"
+    assert second_budget.status == "missing"

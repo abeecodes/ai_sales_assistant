@@ -1,17 +1,49 @@
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
 
+from sales_assistant.modules.conversation.discovery_schemas import DiscoveryDecision
+from sales_assistant.modules.conversation.meeting_intent_schemas import (
+    MeetingIntentData,
+)
 from sales_assistant.modules.conversation.schemas import (
     ConversationCreateRequest,
     ConversationMessageRequest,
     QualificationData,
 )
-from sales_assistant.modules.conversation.service import ConversationService
-from sales_assistant.modules.generation.schemas import GenerationResponse
-from sales_assistant.modules.conversation.meeting_intent_schemas import (
-    MeetingIntentData,
+from sales_assistant.modules.conversation.service import (
+    DISCOVERY_QUESTIONS,
+    DISCOVERY_TOPIC_PRIORITY,
+    ConversationService,
 )
+from sales_assistant.modules.generation.schemas import GenerationResponse
+
+
+class MockDiscoveryDecisionService:
+    def __init__(self, decision=None):
+        self.decision = decision or DiscoveryDecision(
+            action="answer",
+            reason="Default mock decision.",
+        )
+        self.last_meeting_state = None
+        self.call_count = 0
+
+    async def decide(
+        self,
+        latest_message,
+        history,
+        qualifications,
+        meeting_state,
+    ):
+        self.call_count += 1
+        self.last_meeting_state = meeting_state
+        return self.decision
+
+    async def close(self):
+        pass
+
 
 class MockQualificationExtractor:
     def __init__(self, qualifications=None, should_fail=False):
@@ -136,6 +168,7 @@ class MockRedisConversationRepository:
 
         self.memory.qualifications.append(qualification)
         return self.memory
+
     async def save_memory_if_absent(self, memory):
         self._check_failure()
 
@@ -145,6 +178,7 @@ class MockRedisConversationRepository:
         self.memory = memory
         self.save_calls += 1
         return True
+
     async def replace_memory_if_unchanged(
         self,
         conversation_id,
@@ -161,21 +195,33 @@ class MockRedisConversationRepository:
 
         return True
 
+
 class MockMeetingIntentExtractor:
-    """Prevents real LLM calls during ConversationService tests."""
+    """Prevents real LLM calls and tracks meeting extraction."""
+
+    def __init__(self, response=None):
+        self.extract_calls = 0
+        self.last_message = None
+        self.last_history = None
+        self.response = response or MeetingIntentData(
+            intent="none",
+            confidence_score=1.0,
+        )
 
     async def extract(
         self,
         latest_message: str,
         history=None,
     ) -> MeetingIntentData:
-        return MeetingIntentData(
-            intent="none",
-            confidence_score=1.0,
-        )
+        self.extract_calls += 1
+        self.last_message = latest_message
+        self.last_history = history
+
+        return self.response
 
     async def close(self) -> None:
         pass
+
 
 @pytest.mark.asyncio
 async def test_start_conversation(db_session):
@@ -1008,10 +1054,748 @@ async def test_audit_failure_rolls_back_qualification_update(db_session, monkeyp
 
     assert len(history) == 0
 
+
 @pytest.fixture(autouse=True)
 def mock_meeting_intent_extractor(monkeypatch):
     monkeypatch.setattr(
         "sales_assistant.modules.conversation.service.MeetingIntentExtractor",
         MockMeetingIntentExtractor,
     )
-    
+
+
+@pytest.fixture(autouse=True)
+def mock_discovery_decision_service(monkeypatch):
+    monkeypatch.setattr(
+        "sales_assistant.modules.conversation.service.DiscoveryDecisionService",
+        MockDiscoveryDecisionService,
+    )
+
+
+@pytest.mark.asyncio
+async def test_normal_message_skips_meeting_intent_extractor(db_session):
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+    )
+
+    await service.process_message(
+        ConversationMessageRequest(
+            message="I want to start a business in Dubai.",
+        )
+    )
+
+    assert service.meeting_intent_extractor.extract_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_explicit_handoff_skips_meeting_intent_extractor(db_session):
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+    )
+
+    result = await service.process_message(
+        ConversationMessageRequest(
+            message="I want to speak to a human.",
+        )
+    )
+
+    assert service.meeting_intent_extractor.extract_calls == 0
+
+    assert "phone call" in result.assistant_message.content.lower()
+    assert "google meet" in result.assistant_message.content.lower()
+
+    conversation = await service.conversation_repository.get_by_id(result.conversation_id)
+
+    meeting_state = conversation.metadata_json["meeting_state"]
+
+    assert meeting_state["customer_requested_human"] is True
+    assert meeting_state["handoff_in_progress"] is True
+    assert meeting_state["consultation_offer_pending"] is False
+
+
+@pytest.mark.asyncio
+async def test_pending_consultation_offer_invokes_extractor(db_session):
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+    )
+
+    initial = await service.start_conversation()
+
+    await service.mark_consultation_offer(initial.conversation_id)
+
+    await service.process_message(
+        ConversationMessageRequest(
+            conversation_id=initial.conversation_id,
+            message="Yes, I would like to speak with your team.",
+        )
+    )
+
+    assert service.meeting_intent_extractor.extract_calls == 1
+    assert (
+        service.meeting_intent_extractor.last_message
+        == "Yes, I would like to speak with your team."
+    )
+
+
+@pytest.mark.asyncio
+async def test_active_handoff_invokes_extractor(db_session):
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+    )
+
+    initial = await service.start_conversation()
+
+    await service.process_message(
+        ConversationMessageRequest(
+            conversation_id=initial.conversation_id,
+            message="Connect me to your team.",
+        )
+    )
+
+    assert service.meeting_intent_extractor.extract_calls == 0
+
+    await service.process_message(
+        ConversationMessageRequest(
+            conversation_id=initial.conversation_id,
+            message="Google Meet would be better.",
+        )
+    )
+
+    assert service.meeting_intent_extractor.extract_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_rejected_consultation_does_not_disable_discovery(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="answer",
+            reason="Customer rejected consultation but can continue normal conversation.",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    metadata = dict(conversation.metadata_json or {})
+    metadata["meeting_state"] = {
+        "consultation_rejected": True,
+        "consultation_offer_pending": False,
+        "handoff_in_progress": False,
+    }
+
+    await service.conversation_repository.update_metadata(
+        conversation.id,
+        metadata,
+    )
+    await db_session.commit()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="Tell me about business setup in Dubai.",
+        history=[],
+    )
+
+    assert response is None
+    assert discovery_service.call_count == 1
+    assert discovery_service.last_meeting_state["consultation_rejected"] is True
+
+
+@pytest.mark.asyncio
+async def test_rejected_consultation_allows_next_qualification_question(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="ask_qualification",
+            topic="business_activity",
+            question="What type of business are you planning to establish?",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    metadata = dict(conversation.metadata_json or {})
+    metadata["meeting_state"] = {
+        "consultation_rejected": True,
+        "consultation_offer_pending": False,
+        "handoff_in_progress": False,
+    }
+
+    await service.conversation_repository.update_metadata(
+        conversation.id,
+        metadata,
+    )
+    await db_session.commit()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="I want to continue with my business setup.",
+        history=[],
+    )
+
+    assert response == DISCOVERY_QUESTIONS["business_activity"]
+    assert discovery_service.call_count == 1
+    assert discovery_service.last_meeting_state["consultation_rejected"] is True
+
+
+@pytest.mark.asyncio
+async def test_rejected_consultation_state_is_preserved_for_offer_guard(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="answer",
+            reason="Consultation offers are disabled after customer rejection.",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    metadata = dict(conversation.metadata_json or {})
+    metadata["meeting_state"] = {
+        "consultation_rejected": True,
+        "consultation_offer_pending": False,
+        "handoff_in_progress": False,
+    }
+
+    await service.conversation_repository.update_metadata(
+        conversation.id,
+        metadata,
+    )
+    await db_session.commit()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="I have more questions about setting up my company.",
+        history=[],
+    )
+
+    assert response is None
+    assert discovery_service.call_count == 1
+
+    # The rejection flag must reach DiscoveryDecisionService.
+    assert discovery_service.last_meeting_state["consultation_rejected"] is True
+
+    # No new consultation offer should be recorded.
+    refreshed = await service.conversation_repository.get_by_id(initial.conversation_id)
+    meeting_state = refreshed.metadata_json["meeting_state"]
+
+    assert meeting_state["consultation_rejected"] is True
+    assert meeting_state["consultation_offer_pending"] is False
+
+
+@pytest.mark.asyncio
+async def test_discovery_asks_business_activity_first(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="ask_qualification",
+            topic="budget",
+            question="What is your budget?",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="I want to start a business.",
+        history=[],
+    )
+
+    assert response == DISCOVERY_QUESTIONS["business_activity"]
+
+
+@pytest.mark.asyncio
+async def test_discovery_skips_completed_business_activity(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="ask_qualification",
+            topic="business_activity",
+            question="What business are you starting?",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    qualifications = [
+        SimpleNamespace(topic="business_activity", status="provided"),
+        SimpleNamespace(topic="license_requirement", status="missing"),
+        SimpleNamespace(topic="jurisdiction", status="missing"),
+        SimpleNamespace(topic="incorporation_location", status="missing"),
+        SimpleNamespace(topic="budget", status="missing"),
+        SimpleNamespace(topic="expected_start_timeline", status="missing"),
+    ]
+
+    service.qualification_repository.get_all = AsyncMock(return_value=qualifications)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="I want to proceed.",
+        history=[],
+    )
+
+    assert response == DISCOVERY_QUESTIONS["license_requirement"]
+
+
+@pytest.mark.asyncio
+async def test_discovery_returns_none_when_all_topics_completed(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="ask_qualification",
+            topic="budget",
+            question="What is your budget?",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    qualifications = [
+        SimpleNamespace(topic=topic, status="provided") for topic in DISCOVERY_TOPIC_PRIORITY
+    ]
+
+    service.qualification_repository.get_all = AsyncMock(return_value=qualifications)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="Let's continue.",
+        history=[],
+    )
+
+    assert response is None
+
+
+@pytest.mark.asyncio
+async def test_informational_question_reaches_rag_before_discovery(db_session):
+    answer = (
+        "A mainland company can generally operate across the UAE, "
+        "while a free zone company is established within a specific free zone."
+    )
+
+    generator = MockGenerationService(answer=answer)
+
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="answer",
+            reason="Customer asked an informational question.",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=generator,
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    question = "What is the difference between mainland and free zone?"
+
+    result = await service.process_message(ConversationMessageRequest(message=question))
+
+    assert result.assistant_message.content == answer
+
+    # RAG received the original customer question.
+    assert generator.last_request.query == question
+
+    # Discovery ran, but did not replace the RAG response.
+    assert discovery_service.call_count == 1
+
+    # No qualification question or consultation invitation was appended.
+    assert "What type of business activity" not in result.assistant_message.content
+    assert "consultation" not in result.assistant_message.content.lower()
+
+
+@pytest.mark.asyncio
+async def test_business_activity_answer_triggers_next_discovery_question(db_session):
+    extractor = MockQualificationExtractor(
+        qualifications=[
+            QualificationData(
+                topic="business_activity",
+                value="E-commerce",
+                status="provided",
+                confidence_score=0.95,
+            )
+        ]
+    )
+
+    generator = MockGenerationService()
+
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="ask_qualification",
+            topic="business_activity",
+            question="What type of business are you planning?",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=extractor,
+        generation_service=generator,
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    result = await service.process_message(
+        ConversationMessageRequest(message="I want to start an e-commerce business.")
+    )
+
+    business_activity = next(
+        item for item in result.state.qualifications if item.topic == "business_activity"
+    )
+
+    assert business_activity.value == "E-commerce"
+    assert business_activity.status == "provided"
+
+    # The application-controlled sequence moves to the next missing topic.
+    assert result.assistant_message.content == DISCOVERY_QUESTIONS["license_requirement"]
+
+    # Direct discovery response should bypass RAG.
+    assert generator.last_request is None
+
+
+@pytest.mark.parametrize(
+    "topic",
+    [
+        "business_activity",
+        "license_requirement",
+        "jurisdiction",
+        "incorporation_location",
+        "budget",
+        "expected_start_timeline",
+    ],
+)
+def test_each_discovery_question_contains_only_one_question(topic):
+    question = DISCOVERY_QUESTIONS[topic]
+
+    assert question.count("?") == 1
+
+
+@pytest.mark.parametrize(
+    ("qualifications", "expected_topic"),
+    [
+        ([], "business_activity"),
+        (
+            [SimpleNamespace(topic="business_activity", status="provided")],
+            "license_requirement",
+        ),
+        (
+            [
+                SimpleNamespace(topic="business_activity", status="provided"),
+                SimpleNamespace(topic="license_requirement", status="provided"),
+            ],
+            "jurisdiction",
+        ),
+        (
+            [
+                SimpleNamespace(topic="business_activity", status="provided"),
+                SimpleNamespace(topic="license_requirement", status="provided"),
+                SimpleNamespace(topic="jurisdiction", status="provided"),
+            ],
+            "incorporation_location",
+        ),
+        (
+            [
+                SimpleNamespace(topic="business_activity", status="provided"),
+                SimpleNamespace(topic="license_requirement", status="provided"),
+                SimpleNamespace(topic="jurisdiction", status="provided"),
+                SimpleNamespace(topic="incorporation_location", status="provided"),
+            ],
+            "budget",
+        ),
+    ],
+)
+def test_next_discovery_topic_follows_priority(qualifications, expected_topic):
+    result = ConversationService._get_next_discovery_topic(qualifications)
+
+    assert result == expected_topic
+
+
+def test_budget_is_not_next_topic_before_core_discovery():
+    qualifications = [
+        SimpleNamespace(topic="business_activity", status="provided"),
+        SimpleNamespace(topic="license_requirement", status="provided"),
+    ]
+
+    result = ConversationService._get_next_discovery_topic(qualifications)
+
+    assert result == "jurisdiction"
+
+
+def test_completed_discovery_topics_are_skipped():
+    qualifications = [
+        SimpleNamespace(topic="business_activity", status="provided"),
+        SimpleNamespace(topic="license_requirement", status="confirmed"),
+        SimpleNamespace(topic="jurisdiction", status="provided"),
+    ]
+
+    result = ConversationService._get_next_discovery_topic(qualifications)
+
+    assert result == "incorporation_location"
+
+
+def test_no_discovery_topic_when_all_qualifications_are_complete():
+    qualifications = [
+        SimpleNamespace(topic=topic, status="provided") for topic in DISCOVERY_TOPIC_PRIORITY
+    ]
+
+    result = ConversationService._get_next_discovery_topic(qualifications)
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_informational_message_does_not_repeat_discovery_question(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        decision=DiscoveryDecision(
+            action="answer",
+            reason="Customer asked an informational question.",
+        )
+    )
+
+    service = ConversationService(
+        session=db_session,
+        discovery_decision_service=discovery_service,
+    )
+
+    conversation = SimpleNamespace(
+        id=1,
+        metadata_json={},
+    )
+
+    service.qualification_repository = SimpleNamespace(
+        get_all=AsyncMock(
+            return_value=[
+                SimpleNamespace(
+                    topic="business_activity",
+                    status="provided",
+                )
+            ]
+        )
+    )
+
+    history = [
+        SimpleNamespace(
+            role="assistant",
+            content=DISCOVERY_QUESTIONS["license_requirement"],
+        )
+    ]
+
+    result = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="What is the difference between mainland and free zone?",
+        history=history,
+    )
+
+    assert result is None
+    assert discovery_service.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_unanswered_qualification_is_not_skipped(db_session):
+    service = ConversationService.__new__(ConversationService)
+
+    qualifications = [
+        SimpleNamespace(
+            topic="business_activity",
+            status="provided",
+        )
+    ]
+
+    result = service._get_next_discovery_topic(qualifications)
+
+    assert result == "license_requirement"
+
+
+@pytest.mark.asyncio
+async def test_completed_qualification_moves_to_next_topic(db_session):
+    service = ConversationService.__new__(ConversationService)
+
+    qualifications = [
+        SimpleNamespace(topic="business_activity", status="provided"),
+        SimpleNamespace(topic="license_requirement", status="provided"),
+    ]
+
+    result = service._get_next_discovery_topic(qualifications)
+
+    assert result == "jurisdiction"
+
+
+def test_detects_recently_asked_discovery_question():
+    question = DISCOVERY_QUESTIONS["license_requirement"]
+
+    history = [
+        SimpleNamespace(
+            role="assistant",
+            content=question,
+        )
+    ]
+
+    result = ConversationService._was_question_asked_recently(
+        history,
+        question,
+    )
+
+    assert result is True
+
+
+def test_does_not_flag_question_if_last_assistant_message_is_different():
+    history = [
+        SimpleNamespace(
+            role="assistant",
+            content=DISCOVERY_QUESTIONS["license_requirement"],
+        ),
+        SimpleNamespace(
+            role="user",
+            content="I am planning an e-commerce business.",
+        ),
+        SimpleNamespace(
+            role="assistant",
+            content="E-commerce businesses have several licensing options.",
+        ),
+    ]
+
+    result = ConversationService._was_question_asked_recently(
+        history,
+        DISCOVERY_QUESTIONS["license_requirement"],
+    )
+
+    assert result is True
+
+
+def test_ignores_customer_messages_when_checking_recent_question():
+    history = [
+        SimpleNamespace(
+            role="user",
+            content=DISCOVERY_QUESTIONS["license_requirement"],
+        )
+    ]
+
+    result = ConversationService._was_question_asked_recently(
+        history,
+        DISCOVERY_QUESTIONS["license_requirement"],
+    )
+
+    assert result is False
+def test_unclear_qualification_does_not_complete_discovery_topic():
+    qualifications = [
+        SimpleNamespace(
+            topic="business_activity",
+            status="provided",
+        ),
+        SimpleNamespace(
+            topic="license_requirement",
+            status="provided",
+        ),
+        SimpleNamespace(
+            topic="jurisdiction",
+            status="unclear",
+        ),
+    ]
+
+    result = ConversationService._get_next_discovery_topic(qualifications)
+
+    assert result == "jurisdiction"
+def test_detects_discovery_question_after_intervening_explanation():
+    question = DISCOVERY_QUESTIONS["jurisdiction"]
+
+    history = [
+        SimpleNamespace(role="assistant", content=question),
+        SimpleNamespace(role="user", content="I'm not sure."),
+        SimpleNamespace(
+            role="assistant",
+            content="Mainland and free zones have different advantages.",
+        ),
+    ]
+
+    # This test describes the improved behaviour we want.
+    assert ConversationService._was_question_asked_recently(
+        history,
+        question,
+    ) is True
+def test_does_not_detect_discovery_question_outside_recent_history():
+    question = DISCOVERY_QUESTIONS["jurisdiction"]
+
+    history = [
+        SimpleNamespace(role="assistant", content=question),
+        SimpleNamespace(role="user", content="I'm not sure."),
+        SimpleNamespace(role="assistant", content="Here is an explanation."),
+        SimpleNamespace(role="user", content="Okay."),
+        SimpleNamespace(role="assistant", content="Anything else I can explain?"),
+        SimpleNamespace(role="user", content="Tell me about costs."),
+        SimpleNamespace(role="assistant", content="Here is the cost information."),
+    ]
+
+    assert ConversationService._was_question_asked_recently(
+        history,
+        question,
+    ) is False

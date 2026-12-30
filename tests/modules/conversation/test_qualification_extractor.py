@@ -295,3 +295,280 @@ async def test_extract_identifies_explicit_correction():
     assert len(result) == 1
     assert result[0].is_correction is True
     assert result[0].value == "AED 50000"
+
+@pytest.mark.asyncio
+async def test_extract_partial_business_activity():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "business_activity",
+                    "value": "E-commerce",
+                    "status": "provided",
+                    "confidence_score": 0.90,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="I want to start an e-commerce business."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "business_activity"
+    assert result[0].value == "E-commerce"
+
+
+@pytest.mark.asyncio
+async def test_extract_uncertain_jurisdiction():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "jurisdiction",
+                    "value": "Possibly free zone",
+                    "status": "unclear",
+                    "confidence_score": 0.55,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="Maybe a free zone, but I'm not sure."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "jurisdiction"
+    assert result[0].status == "unclear"
+
+
+@pytest.mark.asyncio
+async def test_extract_does_not_invent_qualification():
+    provider = MockLLMProvider('{"qualifications": []}')
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="I haven't decided yet."
+    )
+
+    assert result == []
+
+
+@pytest.mark.asyncio
+async def test_extract_multiple_qualifications_from_one_message():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "business_activity",
+                    "value": "E-commerce",
+                    "status": "provided",
+                    "confidence_score": 0.95,
+                },
+                {
+                    "topic": "jurisdiction",
+                    "value": "Free zone",
+                    "status": "provided",
+                    "confidence_score": 0.90,
+                },
+                {
+                    "topic": "incorporation_location",
+                    "value": "IFZA",
+                    "status": "provided",
+                    "confidence_score": 0.95,
+                },
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message=(
+            "I want an e-commerce business in a free zone, "
+            "preferably IFZA."
+        )
+    )
+
+    assert len(result) == 3
+    assert {item.topic for item in result} == {
+        "business_activity",
+        "jurisdiction",
+        "incorporation_location",
+    }
+@pytest.mark.asyncio
+async def test_extract_partial_business_activity():
+    provider = MockLLMProvider(json.dumps({
+        "qualifications": [
+            {
+                "topic": "business_activity",
+                "value": "E-commerce",
+                "status": "provided",
+                "confidence_score": 0.90,
+            }
+        ]
+    }))
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="I want to start an e-commerce business."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "business_activity"
+    assert result[0].value == "E-commerce"
+    assert result[0].status == "provided"
+@pytest.mark.asyncio
+async def test_extract_uncertain_jurisdiction():
+    provider = MockLLMProvider(json.dumps({
+        "qualifications": [
+            {
+                "topic": "jurisdiction",
+                "value": "Possibly free zone",
+                "status": "unclear",
+                "confidence_score": 0.55,
+            }
+        ]
+    }))
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="Maybe a free zone, but I'm not sure."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "jurisdiction"
+    assert result[0].status == "unclear"
+
+@pytest.mark.asyncio
+async def test_extracts_jurisdiction_from_short_follow_up():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "jurisdiction",
+                    "value": "Dubai mainland",
+                    "status": "provided",
+                    "confidence_score": 0.95,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    from sales_assistant.infrastructure.llm.schemas import ChatMessage
+
+    history = [
+        ChatMessage(
+            role="assistant",
+            content="Are you considering mainland or free zone?",
+        )
+    ]
+
+    result = await extractor.extract(
+        latest_message="Mainland.",
+        history=history,
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "jurisdiction"
+    assert result[0].value == "Dubai mainland"
+    assert result[0].status == "provided"
+
+
+@pytest.mark.asyncio
+async def test_extracts_budget_from_short_follow_up():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "budget",
+                    "value": "AED 50000",
+                    "status": "provided",
+                    "confidence_score": 0.95,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    from sales_assistant.infrastructure.llm.schemas import ChatMessage
+
+    history = [
+        ChatMessage(
+            role="assistant",
+            content="What is your approximate setup budget?",
+        )
+    ]
+
+    result = await extractor.extract(
+        latest_message="Around 50,000 dirhams.",
+        history=history,
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "budget"
+    assert result[0].value == "AED 50000"
+
+
+@pytest.mark.asyncio
+async def test_extracts_expected_start_timeline():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "expected_start_timeline",
+                    "value": "Within 2 months",
+                    "status": "provided",
+                    "confidence_score": 0.95,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="I want to start within the next two months."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "expected_start_timeline"
+    assert result[0].value == "Within 2 months"
+
+
+@pytest.mark.asyncio
+async def test_extracts_license_requirement():
+    provider = MockLLMProvider(
+        json.dumps({
+            "qualifications": [
+                {
+                    "topic": "license_requirement",
+                    "value": "Commercial licence",
+                    "status": "provided",
+                    "confidence_score": 0.92,
+                }
+            ]
+        })
+    )
+
+    extractor = QualificationExtractor(provider=provider)
+
+    result = await extractor.extract(
+        latest_message="I need a commercial licence."
+    )
+
+    assert len(result) == 1
+    assert result[0].topic == "license_requirement"
+    assert result[0].value == "Commercial licence"

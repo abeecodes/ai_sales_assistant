@@ -78,7 +78,7 @@ class LeadManagementService:
             customer_id=conversation.customer_id,
             status="qualifying",
         )
-
+        await self.lead_qualification_repository.initialize_defaults(lead.id)
         conversation.lead_id = lead.id
 
         await self.session.flush()

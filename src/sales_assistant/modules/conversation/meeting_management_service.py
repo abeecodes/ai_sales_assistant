@@ -9,10 +9,10 @@ from sales_assistant.infrastructure.database.models.meeting import Meeting
 from sales_assistant.infrastructure.database.repositories import (
     ConversationRepository,
     CustomerRepository,
+    LeadQualificationRepository,
     LeadRepository,
     MeetingRepository,
 )
-
 
 class MeetingManagementService:
     """Business logic for managing customer meetings."""
@@ -41,7 +41,54 @@ class MeetingManagementService:
         self.customer_repository = CustomerRepository(session)
         self.lead_repository = LeadRepository(session)
         self.conversation_repository = ConversationRepository(session)
+        self.lead_qualification_repository = LeadQualificationRepository(session)
+    async def _get_post_cancellation_lead_status(
+        self,
+        lead_id: UUID,
+    ) -> str:
+        """Determine whether a cancelled meeting's lead is qualified."""
 
+        qualifications = await self.lead_qualification_repository.get_all(lead_id)
+
+        required_topics = {
+            "budget",
+            "business_activity",
+            "license_type",
+            "jurisdiction",
+            "incorporation_location",
+            "start_timeline",
+        }
+
+        completed_topics = {
+            qualification.topic
+            for qualification in qualifications
+            if qualification.status in {"provided", "confirmed"}
+        }
+
+        if required_topics.issubset(completed_topics):
+            return "qualified"
+
+        return "qualifying"
+    async def _update_lead_status(
+        self,
+        meeting: Meeting,
+        status: str,
+    ) -> None:
+        """Update the associated lead status when a meeting changes."""
+
+        if meeting.lead_id is None:
+            return
+
+        lead = await self.lead_repository.get_by_id(meeting.lead_id)
+
+        if lead is None:
+            raise ValueError("Meeting references a lead that does not exist.")
+
+        await self.lead_repository.update_status(
+            lead.id,
+            status,
+        )
+        
     # --------------------------------------------------
     # REQUEST MEETING
     # --------------------------------------------------
@@ -180,6 +227,11 @@ class MeetingManagementService:
         if confirmed is None:
             raise ValueError("Meeting not found.")
 
+        await self._update_lead_status(
+            confirmed,
+            "meeting_scheduled",
+        )
+
         return confirmed
 
     # --------------------------------------------------
@@ -221,6 +273,11 @@ class MeetingManagementService:
 
         if updated is None:
             raise ValueError("Meeting not found.")
+        
+        await self._update_lead_status(
+            updated,
+            "meeting_scheduled",
+        )
 
         return updated
 
@@ -252,6 +309,44 @@ class MeetingManagementService:
 
         if cancelled is None:
             raise ValueError("Meeting not found.")
+
+        if cancelled.lead_id is not None:
+            lead_status = await self._get_post_cancellation_lead_status(
+                cancelled.lead_id
+            )
+
+            await self.lead_repository.update_status(
+                cancelled.lead_id,
+                lead_status,
+            )
+
+        if cancelled.conversation_id is not None:
+            conversation = await self.conversation_repository.get_by_id(
+                cancelled.conversation_id
+            )
+
+            if conversation is not None:
+                metadata = dict(conversation.metadata_json or {})
+                handoff = dict(metadata.get("sales_handoff", {}))
+
+                handoff.update(
+                    {
+                        "meeting_requested": False,
+                        "meeting_status": "cancelled",
+                    }
+                )
+
+                metadata["sales_handoff"] = handoff
+
+                await self.conversation_repository.update_metadata(
+                    cancelled.conversation_id,
+                    metadata,
+                )
+
+                await self.conversation_repository.update_stage(
+                    cancelled.conversation_id,
+                    "meeting_cancelled",
+                )
 
         return cancelled
 

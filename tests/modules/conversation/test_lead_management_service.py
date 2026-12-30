@@ -27,6 +27,7 @@ def service():
         get_by_topic=AsyncMock(),
         get_all=AsyncMock(),
         upsert=AsyncMock(),
+        initialize_defaults=AsyncMock(),
     )
     instance.lead_history_repository = SimpleNamespace(create=AsyncMock())
     instance.conversation_qualification_history_repository = SimpleNamespace(
@@ -426,3 +427,51 @@ async def test_sync_accepts_approved_correction(service):
 
     assert call_kwargs["is_correction"] is True
     service.lead_history_repository.create.assert_awaited_once()
+@pytest.mark.asyncio
+async def test_ensure_lead_initializes_default_qualifications(service):
+    conversation = make_conversation(customer_id=1)
+    lead = make_lead()
+    lead.id = 10
+    lead.customer_id = 1
+
+    service.conversation_repository.get_by_id.return_value = conversation
+    service.lead_repository.create.return_value = lead
+    service.lead_qualification_repository.initialize_defaults = AsyncMock()
+
+    result = await service.ensure_lead(conversation.id)
+
+    assert result == lead
+    service.lead_qualification_repository.initialize_defaults.assert_awaited_once_with(
+        lead.id
+    )
+
+
+@pytest.mark.asyncio
+async def test_ensure_lead_does_not_initialize_defaults_for_existing_lead(service):
+    lead = make_lead()
+    lead.id = 10
+    lead.customer_id = 1
+
+    conversation = make_conversation(customer_id=1, lead_id=lead.id)
+
+    service.conversation_repository.get_by_id.return_value = conversation
+    service.lead_repository.get_by_id.return_value = lead
+    service.lead_qualification_repository.initialize_defaults = AsyncMock()
+
+    result = await service.ensure_lead(conversation.id)
+
+    assert result == lead
+    service.lead_qualification_repository.initialize_defaults.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_ensure_lead_does_not_initialize_defaults_without_customer(service):
+    conversation = make_conversation(customer_id=None)
+
+    service.conversation_repository.get_by_id.return_value = conversation
+    service.lead_qualification_repository.initialize_defaults = AsyncMock()
+
+    result = await service.ensure_lead(conversation.id)
+
+    assert result is None
+    service.lead_qualification_repository.initialize_defaults.assert_not_awaited()

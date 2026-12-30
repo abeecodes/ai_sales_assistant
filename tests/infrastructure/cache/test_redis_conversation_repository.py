@@ -10,14 +10,15 @@ from sales_assistant.infrastructure.cache.redis_client import redis_client
 from sales_assistant.infrastructure.cache.redis_conversation_repository import (
     RedisConversationRepository,
 )
+from sales_assistant.infrastructure.database.models.conversation import Conversation
+from sales_assistant.infrastructure.database.models.customer import Customer
 from sales_assistant.modules.conversation.memory_schemas import (
     ConversationMemory,
     MemoryMessage,
     MemoryQualification,
 )
-from sales_assistant.infrastructure.database.models.conversation import Conversation
-from sales_assistant.infrastructure.database.models.customer import Customer
 from sales_assistant.modules.conversation.service import ConversationService
+
 
 @pytest.fixture
 async def customer_conversation(db_session, redis_repository):

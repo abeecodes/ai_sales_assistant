@@ -26,6 +26,12 @@ from sales_assistant.modules.conversation.customer_information_extractor import 
 from sales_assistant.modules.conversation.customer_information_service import (
     CustomerInformationService,
 )
+from sales_assistant.modules.conversation.discovery_decision_service import (
+    DiscoveryDecisionService,
+)
+from sales_assistant.modules.conversation.handoff_intent_detector import (
+    is_explicit_handoff_request,
+)
 from sales_assistant.modules.conversation.lead_management_service import (
     LeadManagementService,
 )
@@ -59,7 +65,37 @@ from sales_assistant.modules.generation.schemas import GenerationRequest
 from sales_assistant.modules.generation.service import GenerationService
 
 logger = logging.getLogger(__name__)
+DISCOVERY_TOPIC_PRIORITY = (
+    "business_activity",
+    "license_requirement",
+    "jurisdiction",
+    "incorporation_location",
+    "budget",
+    "expected_start_timeline",
+)
 
+DISCOVERY_QUESTIONS = {
+    "business_activity": (
+        "What type of business activity are you planning to carry out in Dubai?"
+    ),
+    "license_requirement": (
+        "Do you already know what type of business licence you need, "
+        "or would you like help choosing one?"
+    ),
+    "jurisdiction": (
+        "Are you considering a mainland company, a free zone company, "
+        "or are you still exploring the options?"
+    ),
+    "incorporation_location": (
+        "Do you have a particular area or free zone in mind for setting up your business?"
+    ),
+    "budget": (
+        "Do you have an approximate budget in mind for setting up your business?"
+    ),
+    "expected_start_timeline": (
+        "When are you hoping to get your business established?"
+    ),
+}
 
 class ConversationService:
     """
@@ -105,6 +141,7 @@ class ConversationService:
         customer_information_extractor: CustomerInformationExtractor | None = None,
         customer_information_service: CustomerInformationService | None = None,
         meeting_intent_extractor: MeetingIntentExtractor | None = None,
+        discovery_decision_service: DiscoveryDecisionService | None = None,
     ) -> None:
 
         if history_limit < 1:
@@ -131,6 +168,8 @@ class ConversationService:
         self.customer_information_service = (
             customer_information_service or CustomerInformationService(session)
         )
+        self._owns_discovery_decision_service = discovery_decision_service is None
+        self.discovery_decision_service = discovery_decision_service or DiscoveryDecisionService()
         self.qualification_resolver = QualificationResolver()
         self.generation_service = generation_service or GenerationService(session=session)
         self.lead_management_service = LeadManagementService(session)
@@ -402,6 +441,179 @@ class ConversationService:
 
         return parsed
 
+    def _should_extract_meeting_intent(self, conversation) -> bool:
+        """Return whether contextual meeting interpretation is needed."""
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        return bool(
+            meeting_state.get("consultation_offer_pending")
+            or meeting_state.get("handoff_in_progress")
+        )
+
+    async def mark_consultation_offer(self, conversation_id: UUID) -> None:
+        """
+        Record that the assistant has offered a consultation
+        and is waiting for the customer's response.
+        """
+        conversation = await self.conversation_repository.get_by_id(conversation_id)
+
+        if conversation is None:
+            raise ValueError("Conversation not found.")
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        meeting_state["consultation_offer_pending"] = True
+        meeting_state["consultation_interest"] = True
+        meeting_state["consultation_accepted"] = False
+        meeting_state["consultation_rejected"] = False
+        meeting_state["handoff_in_progress"] = False
+
+        metadata["meeting_state"] = meeting_state
+
+        await self.conversation_repository.update_metadata(
+            conversation_id,
+            metadata,
+        )
+
+        await self.conversation_repository.update_stage(
+            conversation_id,
+            "consultation_offered",
+        )
+
+        await self.session.commit()
+    @staticmethod
+    def _get_next_discovery_topic(qualifications) -> str | None:
+        """
+        Return the highest-priority qualification topic that is
+        not yet provided or confirmed.
+        """
+
+        completed_topics = {
+            qualification.topic
+            for qualification in qualifications
+            if qualification.status in {"provided", "confirmed"}
+        }
+
+        for topic in DISCOVERY_TOPIC_PRIORITY:
+            if topic not in completed_topics:
+                return topic
+
+        return None
+    @staticmethod
+    def _was_question_asked_recently(
+        history: list[ChatMessage],
+        question: str,
+    ) -> bool:
+        """
+        Check whether the exact discovery question was asked
+        in the last three assistant messages.
+        """
+        normalized_question = " ".join(question.casefold().split())
+
+        assistant_messages = [
+            message
+            for message in history
+            if message.role == "assistant"
+        ]
+
+        for message in assistant_messages[-3:]:
+            normalized_content = " ".join(message.content.casefold().split())
+
+            if normalized_question in normalized_content:
+                return True
+
+        return False
+
+
+    async def _process_discovery_decision(
+        self,
+        *,
+        conversation,
+        latest_message: str,
+        history: list[ChatMessage],
+    ) -> str | None:
+        """
+        Decide whether to answer, ask the next qualification question,
+        or offer a consultation.
+        """
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        # Meeting orchestration always takes priority.
+        if (
+            meeting_state.get("consultation_offer_pending")
+            or meeting_state.get("handoff_in_progress")
+            or meeting_state.get("meeting_requested")
+        ):
+            return None
+
+        qualifications = await self.qualification_repository.get_all(
+            conversation.id
+        )
+
+        # Determine the next topic using application-controlled ordering.
+        next_topic = self._get_next_discovery_topic(qualifications)
+
+        decision = await self.discovery_decision_service.decide(
+            latest_message=latest_message,
+            history=history,
+            qualifications=qualifications,
+            meeting_state=meeting_state,
+        )
+
+        # The LLM decides whether the customer's message needs an answer
+        # or whether discovery should continue.
+        if decision.action == "answer":
+            return None
+
+        
+        if decision.action == "ask_qualification":
+            if next_topic is None:
+                return None
+
+            next_question = DISCOVERY_QUESTIONS[next_topic]
+
+            # Check whether this topic was already asked in the
+            # most recent assistant response.
+            if history:
+                last_assistant_message = next(
+                    (
+                        message
+                        for message in reversed(history)
+                        if message.role == "assistant"
+                    ),
+                    None,
+                )
+
+                if last_assistant_message is not None:
+                    normalized_previous = " ".join(
+                        last_assistant_message.content.casefold().split()
+                    )
+                    normalized_next = " ".join(next_question.casefold().split())
+
+                    if normalized_next in normalized_previous:
+                        return None
+
+            return next_question
+
+        if decision.action == "offer_consultation":
+            # Do not offer a consultation after the customer has declined.
+            if meeting_state.get("consultation_rejected"):
+                return None
+
+            await self.mark_consultation_offer(conversation.id)
+
+            return (
+                "It sounds like you're getting closer to your business setup plans. "
+                "Would you like me to arrange a one-to-one consultation "
+                "with our InZone team?"
+            )
+
+        return None
+
     async def _process_meeting_intent(
         self,
         *,
@@ -410,11 +622,61 @@ class ConversationService:
         history: list[ChatMessage],
     ) -> str | None:
         """
-        Maintain meeting intent and preferences across messages.
+        Process explicit human requests and contextual meeting responses.
 
-        Returns a customer-facing response override when
-        the conversation requires a meeting-related response.
+        The MeetingIntentExtractor is only invoked when:
+        1. The assistant has offered a consultation.
+        2. A customer-requested handoff is already in progress.
         """
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        # --------------------------------------------------
+        # 1. Explicit customer request: bypass the LLM.
+        # --------------------------------------------------
+
+        if is_explicit_handoff_request(latest_message):
+            meeting_state.update(
+                {
+                    "customer_requested_human": True,
+                    "consultation_interest": True,
+                    "consultation_offer_pending": False,
+                    "consultation_accepted": False,
+                    "consultation_rejected": False,
+                    "handoff_in_progress": True,
+                }
+            )
+
+            metadata["meeting_state"] = meeting_state
+
+            await self.conversation_repository.update_metadata(
+                conversation.id,
+                metadata,
+            )
+
+            await self.conversation_repository.update_stage(
+                conversation.id,
+                "consultation_requested",
+            )
+
+            await self.session.commit()
+
+            return (
+                "Absolutely. I can help connect you with our InZone team. "
+                "Would you prefer a phone call or a Google Meet?"
+            )
+
+        # --------------------------------------------------
+        # 2. Skip the LLM unless a meeting flow is active.
+        # --------------------------------------------------
+
+        if not self._should_extract_meeting_intent(conversation):
+            return None
+
+        # --------------------------------------------------
+        # 3. Extract contextual meeting intent.
+        # --------------------------------------------------
 
         extracted = await self.meeting_intent_extractor.extract(
             latest_message=latest_message,
@@ -424,13 +686,16 @@ class ConversationService:
         if extracted.confidence_score < 0.70:
             return None
 
-        metadata = dict(conversation.metadata_json or {})
-        meeting_state = dict(metadata.get("meeting_state", {}))
-
         intent = extracted.intent
+
+        # --------------------------------------------------
+        # 4. Handle consultation interest.
+        # --------------------------------------------------
 
         if intent == "consultation_interest":
             meeting_state["consultation_interest"] = True
+            meeting_state["consultation_offer_pending"] = True
+            meeting_state["handoff_in_progress"] = False
 
             metadata["meeting_state"] = meeting_state
 
@@ -451,9 +716,15 @@ class ConversationService:
                 "with our InZone team. Would you like me to arrange one?"
             )
 
+        # --------------------------------------------------
+        # 5. Handle consultation rejection.
+        # --------------------------------------------------
+
         if intent == "consultation_rejection":
             meeting_state["consultation_accepted"] = False
             meeting_state["consultation_rejected"] = True
+            meeting_state["consultation_offer_pending"] = False
+            meeting_state["handoff_in_progress"] = False
 
             metadata["meeting_state"] = meeting_state
 
@@ -466,14 +737,24 @@ class ConversationService:
 
             return "No problem. We can continue discussing your business setup requirements here."
 
+        # --------------------------------------------------
+        # 6. Handle consultation acceptance.
+        # --------------------------------------------------
+
         if intent == "consultation_acceptance":
             meeting_state["consultation_accepted"] = True
             meeting_state["consultation_rejected"] = False
+            meeting_state["consultation_offer_pending"] = False
+            meeting_state["handoff_in_progress"] = True
 
             await self.conversation_repository.update_stage(
                 conversation.id,
                 "consultation_accepted",
             )
+
+        # --------------------------------------------------
+        # 7. Store extracted meeting preferences.
+        # --------------------------------------------------
 
         if extracted.meeting_method is not None:
             meeting_state["meeting_method"] = extracted.meeting_method
@@ -493,6 +774,10 @@ class ConversationService:
 
         await self.session.commit()
 
+        # --------------------------------------------------
+        # 8. Handle meeting cancellation.
+        # --------------------------------------------------
+
         if intent == "meeting_cancellation":
             meeting_id = meeting_state.get("meeting_id") or dict(
                 metadata.get("sales_handoff", {})
@@ -507,6 +792,7 @@ class ConversationService:
 
                     meeting_state["meeting_status"] = "cancelled"
                     meeting_state["meeting_id"] = str(meeting_id)
+                    meeting_state["handoff_in_progress"] = False
 
                     metadata["meeting_state"] = meeting_state
 
@@ -527,7 +813,15 @@ class ConversationService:
 
             return "Your meeting cancellation request has been processed."
 
-        if not meeting_state.get("consultation_accepted"):
+        # --------------------------------------------------
+        # 9. Continue only when the customer wants a handoff.
+        # --------------------------------------------------
+
+        handoff_requested = meeting_state.get("consultation_accepted", False) or meeting_state.get(
+            "customer_requested_human", False
+        )
+
+        if not handoff_requested:
             return None
 
         meeting_method = meeting_state.get("meeting_method")
@@ -554,7 +848,10 @@ class ConversationService:
                 "for the consultation? Please specify UAE time."
             )
 
-        # Re-fetch the conversation to get the latest CRM links.
+        # --------------------------------------------------
+        # 10. Verify customer information.
+        # --------------------------------------------------
+
         refreshed_conversation = await self.conversation_repository.get_by_id(conversation.id)
 
         if refreshed_conversation is None:
@@ -569,6 +866,10 @@ class ConversationService:
                 "address or phone number?"
             )
 
+        # --------------------------------------------------
+        # 11. Create the consultation request.
+        # --------------------------------------------------
+
         meeting = await self.meeting_handoff_service.request_sales_consultation(
             conversation_id=conversation.id,
             customer_id=customer_id,
@@ -581,6 +882,7 @@ class ConversationService:
         meeting_state["meeting_id"] = str(meeting.id)
         meeting_state["meeting_status"] = meeting.status
         meeting_state["meeting_requested"] = True
+        meeting_state["handoff_in_progress"] = False
 
         metadata["meeting_state"] = meeting_state
 
@@ -795,6 +1097,20 @@ class ConversationService:
                 latest_message=request.message,
                 history=history,
             )
+            discovery_response = None
+            if meeting_response is None:
+                # Refresh conversation because meeting processing may have
+                # updated its metadata or stage.
+                conversation = await self.conversation_repository.get_by_id(conversation_id)
+
+                if conversation is None:
+                    raise ValueError("Conversation not found.")
+
+                discovery_response = await self._process_discovery_decision(
+                    conversation=conversation,
+                    latest_message=request.message,
+                    history=history,
+                )
             # --------------------------------------------------
             # 6. Generate customer-facing response using RAG
             # --------------------------------------------------
@@ -804,6 +1120,13 @@ class ConversationService:
 
                 generation_metadata = {
                     "response_type": "meeting_orchestration",
+                }
+
+            elif discovery_response is not None:
+                response_content = discovery_response
+
+                generation_metadata = {
+                    "response_type": "discovery",
                 }
 
             else:
@@ -899,9 +1222,17 @@ class ConversationService:
             conversation_id=conversation.id,
             status=conversation.status,
             current_stage=conversation.current_stage,
-            messages=[ConversationMessageResponse.model_validate(message) for message in messages],
+
+            customer_id=conversation.customer_id,
+            lead_id=conversation.lead_id,
+
+            messages=[
+                ConversationMessageResponse.model_validate(message)
+                for message in messages
+            ],
             qualifications=[
-                ConversationQualificationResponse.model_validate(item) for item in qualifications
+                ConversationQualificationResponse.model_validate(item)
+                for item in qualifications
             ],
             created_at=conversation.created_at,
             updated_at=conversation.updated_at,
@@ -933,8 +1264,13 @@ class ConversationService:
             conversation_id=conversation.id,
             status=conversation.status,
             current_stage=conversation.current_stage,
+
+            customer_id=conversation.customer_id,
+            lead_id=conversation.lead_id,
+
             qualifications=[
-                ConversationQualificationResponse.model_validate(item) for item in qualifications
+                ConversationQualificationResponse.model_validate(item)
+                for item in qualifications
             ],
             missing_topics=missing_topics,
             completion_percentage=round(completion_percentage, 2),
@@ -985,3 +1321,5 @@ class ConversationService:
             await self.customer_information_extractor.close()
         if self._owns_meeting_intent_extractor:
             await self.meeting_intent_extractor.close()
+        if self._owns_discovery_decision_service:
+            await self.discovery_decision_service.close()

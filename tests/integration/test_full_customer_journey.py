@@ -235,3 +235,89 @@ async def test_complete_customer_to_meeting_journey(db_session):
     assert stored_meeting.status == "confirmed"
 
     assert stored_conversation.metadata_json["sales_handoff"]["meeting_requested"] is True
+
+    # --------------------------------------------------
+    # 10. Cancel the confirmed meeting
+    # --------------------------------------------------
+
+    cancelled_meeting = await meeting_management_service.cancel_meeting(
+        meeting_id=meeting.id,
+        internal_notes="Customer requested cancellation.",
+    )
+
+    assert cancelled_meeting.status == "cancelled"
+
+    await db_session.refresh(lead)
+    await db_session.refresh(stored_conversation)
+
+    # All six qualifications were synchronised earlier.
+    assert lead.status == "qualified"
+
+    handoff_metadata = stored_conversation.metadata_json["sales_handoff"]
+
+    assert handoff_metadata["meeting_requested"] is False
+    assert handoff_metadata["meeting_status"] == "cancelled"
+
+    # --------------------------------------------------
+    # 11. Rebook a new meeting
+    # --------------------------------------------------
+
+    new_preferred_datetime = datetime.now(UTC) + timedelta(days=6)
+
+    rebooked_meeting = await handoff_service.request_sales_consultation(
+        conversation_id=conversation_id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=new_preferred_datetime,
+        meeting_method="google_meet",
+        timezone_name="Asia/Dubai",
+        duration_minutes=30,
+        customer_notes="Follow-up consultation after cancellation.",
+    )
+
+    assert rebooked_meeting.id != meeting.id
+    assert rebooked_meeting.status == "requested"
+
+    # --------------------------------------------------
+    # 12. Confirm the rebooked meeting
+    # --------------------------------------------------
+
+    final_scheduled_datetime = datetime.now(UTC) + timedelta(days=7)
+
+    final_meeting = await meeting_management_service.confirm_meeting(
+        meeting_id=rebooked_meeting.id,
+        scheduled_datetime=final_scheduled_datetime,
+        executive_name="Dubai Business Consultant",
+        executive_email="consultant@example.com",
+        meeting_link="https://meet.google.com/rebooked-example",
+    )
+
+    assert final_meeting.status == "confirmed"
+
+    # --------------------------------------------------
+    # 13. Verify final persisted state
+    # --------------------------------------------------
+
+    await db_session.commit()
+
+    await db_session.refresh(lead)
+    await db_session.refresh(stored_conversation)
+
+    persisted_rebooked_meeting = await db_session.get(
+        Meeting,
+        rebooked_meeting.id,
+    )
+
+    assert persisted_rebooked_meeting is not None
+    assert persisted_rebooked_meeting.status == "confirmed"
+    assert persisted_rebooked_meeting.customer_id == customer.id
+    assert persisted_rebooked_meeting.lead_id == lead.id
+    assert persisted_rebooked_meeting.conversation_id == conversation_id
+
+    assert lead.status == "meeting_scheduled"
+
+    final_handoff = stored_conversation.metadata_json["sales_handoff"]
+
+    assert final_handoff["meeting_requested"] is True
+    assert final_handoff["meeting_status"] == "requested"
+    assert final_handoff["meeting_id"] == str(rebooked_meeting.id)
