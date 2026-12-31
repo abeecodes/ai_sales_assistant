@@ -1327,6 +1327,78 @@ async def test_rejected_consultation_state_is_preserved_for_offer_guard(db_sessi
 
 
 @pytest.mark.asyncio
+async def test_proactive_consultation_offer_waits_until_all_qualifications_complete(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="offer_consultation",
+            reason="The model suggested a consultation before qualification was complete.",
+        )
+    )
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="I want to understand the process.",
+        history=[],
+    )
+
+    assert response == DISCOVERY_QUESTIONS["business_activity"]
+    refreshed = await service.conversation_repository.get_by_id(initial.conversation_id)
+    meeting_state = (refreshed.metadata_json or {}).get("meeting_state", {})
+    assert meeting_state.get("consultation_offer_pending") is not True
+
+
+@pytest.mark.asyncio
+async def test_proactive_consultation_offer_allowed_after_all_qualifications_complete(db_session):
+    discovery_service = MockDiscoveryDecisionService(
+        DiscoveryDecision(
+            action="offer_consultation",
+            reason="All qualification topics are complete.",
+        )
+    )
+    service = ConversationService(
+        session=db_session,
+        qualification_extractor=MockQualificationExtractor(),
+        generation_service=MockGenerationService(),
+        customer_information_extractor=MockCustomerInformationExtractor(),
+        discovery_decision_service=discovery_service,
+    )
+
+    initial = await service.start_conversation()
+    for topic in DISCOVERY_TOPIC_PRIORITY:
+        await service.qualification_repository.upsert(
+            conversation_id=initial.conversation_id,
+            topic=topic,
+            value={"value": f"test-{topic}"},
+            status="provided",
+            confidence_score=0.95,
+            source_message_id=None,
+        )
+    await db_session.commit()
+
+    conversation = await service.conversation_repository.get_by_id(initial.conversation_id)
+    response = await service._process_discovery_decision(
+        conversation=conversation,
+        latest_message="What should I do next?",
+        history=[],
+    )
+
+    assert response is not None
+    assert "one-to-one consultation" in response
+    refreshed = await service.conversation_repository.get_by_id(initial.conversation_id)
+    assert refreshed.metadata_json["meeting_state"]["consultation_offer_pending"] is True
+
+
+@pytest.mark.asyncio
 async def test_discovery_asks_business_activity_first(db_session):
     discovery_service = MockDiscoveryDecisionService(
         DiscoveryDecision(
@@ -1799,3 +1871,144 @@ def test_does_not_detect_discovery_question_outside_recent_history():
         history,
         question,
     ) is False
+
+def make_preference_test_service():
+    service = object.__new__(ConversationService)
+    service.conversation_repository = SimpleNamespace(
+        update_metadata=AsyncMock()
+    )
+    return service
+
+
+@pytest.mark.asyncio
+async def test_first_meeting_preferences_do_not_create_correction_history():
+    service = make_preference_test_service()
+
+    conversation = SimpleNamespace(
+        id="conversation-1",
+        metadata_json={"meeting_state": {}},
+    )
+
+    intent = SimpleNamespace(
+        meeting_method="phone",
+        preferred_datetime="2027-01-05T10:00:00+04:00",
+        timezone_name="Asia/Dubai",
+        is_correction=False,
+    )
+
+    await service._update_meeting_preferences(conversation, intent)
+
+    metadata = service.conversation_repository.update_metadata.await_args.args[1]
+    state = metadata["meeting_state"]
+
+    assert state["meeting_method"] == "phone"
+    assert state["preferred_datetime"] == "2027-01-05T10:00:00+04:00"
+    assert state["timezone_name"] == "Asia/Dubai"
+    assert state["preference_history"] == []
+
+
+@pytest.mark.asyncio
+async def test_changed_meeting_method_records_previous_value():
+    service = make_preference_test_service()
+
+    conversation = SimpleNamespace(
+        id="conversation-1",
+        metadata_json={
+            "meeting_state": {
+                "meeting_method": "phone",
+                "preferred_datetime": "2027-01-05T10:00:00+04:00",
+                "timezone_name": "Asia/Dubai",
+            }
+        },
+    )
+
+    intent = SimpleNamespace(
+        meeting_method="google_meet",
+        preferred_datetime=None,
+        timezone_name=None,
+        is_correction=True,
+    )
+
+    await service._update_meeting_preferences(conversation, intent)
+
+    metadata = service.conversation_repository.update_metadata.await_args.args[1]
+    state = metadata["meeting_state"]
+
+    assert state["meeting_method"] == "google_meet"
+    assert len(state["preference_history"]) == 1
+    assert state["preference_history"][0] == {
+        "field": "meeting_method",
+        "previous_value": "phone",
+        "new_value": "google_meet",
+        "is_correction": True,
+        "source": "customer_message",
+    }
+
+
+@pytest.mark.asyncio
+async def test_unchanged_meeting_preferences_do_not_create_history():
+    service = make_preference_test_service()
+
+    conversation = SimpleNamespace(
+        id="conversation-1",
+        metadata_json={
+            "meeting_state": {
+                "meeting_method": "phone",
+                "preferred_datetime": "2027-01-05T10:00:00+04:00",
+                "timezone_name": "Asia/Dubai",
+                "preference_history": [],
+            }
+        },
+    )
+
+    intent = SimpleNamespace(
+        meeting_method="phone",
+        preferred_datetime="2027-01-05T10:00:00+04:00",
+        timezone_name="Asia/Dubai",
+        is_correction=False,
+    )
+
+    await service._update_meeting_preferences(conversation, intent)
+
+    metadata = service.conversation_repository.update_metadata.await_args.args[1]
+
+    assert metadata["meeting_state"]["preference_history"] == []
+
+
+@pytest.mark.asyncio
+async def test_changed_datetime_preserves_previous_preference():
+    service = make_preference_test_service()
+
+    conversation = SimpleNamespace(
+        id="conversation-1",
+        metadata_json={
+            "meeting_state": {
+                "meeting_method": "phone",
+                "preferred_datetime": "2027-01-05T10:00:00+04:00",
+                "timezone_name": "Asia/Dubai",
+                "preference_history": [],
+            }
+        },
+    )
+
+    intent = SimpleNamespace(
+        meeting_method=None,
+        preferred_datetime="2027-01-06T11:00:00+04:00",
+        timezone_name=None,
+        is_correction=True,
+    )
+
+    await service._update_meeting_preferences(conversation, intent)
+
+    metadata = service.conversation_repository.update_metadata.await_args.args[1]
+    state = metadata["meeting_state"]
+
+    assert state["preferred_datetime"] == "2027-01-06T11:00:00+04:00"
+    assert len(state["preference_history"]) == 1
+    assert state["preference_history"][0]["previous_value"] == (
+        "2027-01-05T10:00:00+04:00"
+    )
+    assert state["preference_history"][0]["new_value"] == (
+        "2027-01-06T11:00:00+04:00"
+    )
+    assert state["preference_history"][0]["is_correction"] is True

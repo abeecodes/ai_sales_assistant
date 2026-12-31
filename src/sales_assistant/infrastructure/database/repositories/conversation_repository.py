@@ -106,7 +106,9 @@ class ConversationRepository:
         if conversation is None:
             return None
 
-        conversation.metadata_json = metadata_json
+        # Replace the JSONB object with a fresh dictionary so SQLAlchemy
+        # detects the change reliably.
+        conversation.metadata_json = dict(metadata_json)
 
         await self.session.flush()
         return conversation

@@ -88,6 +88,59 @@ class MeetingManagementService:
             lead.id,
             status,
         )
+    
+    async def _sync_conversation_meeting_state(
+        self,
+        meeting: Meeting,
+        *,
+        meeting_requested: bool,
+        meeting_status: str,
+        conversation_stage: str,
+    ) -> None:
+        """Keep conversation metadata synchronised with the meeting record."""
+
+        if meeting.conversation_id is None:
+            return
+
+        conversation = await self.conversation_repository.get_by_id(
+            meeting.conversation_id
+        )
+
+        if conversation is None:
+            return
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        meeting_state.update(
+            {
+                "meeting_requested": meeting_requested,
+                "meeting_status": meeting_status,
+                "meeting_id": str(meeting.id),
+                "meeting_method": meeting.meeting_method,
+                "preferred_datetime": (
+                    meeting.preferred_datetime.isoformat()
+                    if meeting.preferred_datetime
+                    else None
+                ),
+                "timezone_name": meeting.timezone,
+                "handoff_in_progress": False,
+            }
+        )
+
+        metadata["meeting_state"] = meeting_state
+        metadata.pop("sales_handoff", None)
+
+        await self.conversation_repository.update_metadata(
+            meeting.conversation_id,
+            metadata,
+        )
+
+        await self.conversation_repository.update_stage(
+            meeting.conversation_id,
+            conversation_stage,
+        )
+
         
     # --------------------------------------------------
     # REQUEST MEETING
@@ -232,6 +285,13 @@ class MeetingManagementService:
             "meeting_scheduled",
         )
 
+        await self._sync_conversation_meeting_state(
+            confirmed,
+            meeting_requested=True,
+            meeting_status="confirmed",
+            conversation_stage="meeting_confirmed",
+        )
+
         return confirmed
 
     # --------------------------------------------------
@@ -244,19 +304,35 @@ class MeetingManagementService:
         meeting_id: UUID,
         new_datetime: datetime,
         meeting_link: str | None = None,
+        meeting_method: str | None = None,
+        timezone_name: str | None = None,
     ) -> Meeting:
 
         meeting = await self.get_meeting(meeting_id)
 
         if meeting.status not in self.RESCHEDULABLE_STATUSES:
-            raise ValueError("This meeting cannot be rescheduled in its current status.")
+            raise ValueError(
+                "This meeting cannot be rescheduled in its current status."
+            )
 
         self._validate_datetime(new_datetime)
+
+        if meeting_method is not None and meeting_method not in {
+            "phone",
+            "google_meet",
+        }:
+            raise ValueError("Invalid meeting method.")
 
         updates = {
             "preferred_datetime": new_datetime,
             "scheduled_datetime": None,
         }
+
+        if meeting_method is not None:
+            updates["meeting_method"] = meeting_method
+
+        if timezone_name is not None:
+            updates["timezone"] = timezone_name
 
         if meeting_link is not None:
             updates["meeting_link"] = meeting_link
@@ -273,10 +349,17 @@ class MeetingManagementService:
 
         if updated is None:
             raise ValueError("Meeting not found.")
-        
+
         await self._update_lead_status(
             updated,
             "meeting_scheduled",
+        )
+
+        await self._sync_conversation_meeting_state(
+            updated,
+            meeting_requested=True,
+            meeting_status="rescheduled",
+            conversation_stage="meeting_rescheduled",
         )
 
         return updated
@@ -320,33 +403,12 @@ class MeetingManagementService:
                 lead_status,
             )
 
-        if cancelled.conversation_id is not None:
-            conversation = await self.conversation_repository.get_by_id(
-                cancelled.conversation_id
-            )
-
-            if conversation is not None:
-                metadata = dict(conversation.metadata_json or {})
-                handoff = dict(metadata.get("sales_handoff", {}))
-
-                handoff.update(
-                    {
-                        "meeting_requested": False,
-                        "meeting_status": "cancelled",
-                    }
-                )
-
-                metadata["sales_handoff"] = handoff
-
-                await self.conversation_repository.update_metadata(
-                    cancelled.conversation_id,
-                    metadata,
-                )
-
-                await self.conversation_repository.update_stage(
-                    cancelled.conversation_id,
-                    "meeting_cancelled",
-                )
+        await self._sync_conversation_meeting_state(
+            cancelled,
+            meeting_requested=False,
+            meeting_status="cancelled",
+            conversation_stage="meeting_cancelled",
+        )
 
         return cancelled
 
@@ -359,11 +421,12 @@ class MeetingManagementService:
         meeting_id: UUID,
         internal_notes: str | None = None,
     ) -> Meeting:
-
         meeting = await self.get_meeting(meeting_id)
 
         if meeting.status not in self.COMPLETABLE_STATUSES:
-            raise ValueError("Only confirmed or rescheduled meetings can be completed.")
+            raise ValueError(
+                "Only confirmed or rescheduled meetings can be completed."
+            )
 
         if internal_notes is not None:
             await self.meeting_repository.update(
@@ -379,7 +442,16 @@ class MeetingManagementService:
         if completed is None:
             raise ValueError("Meeting not found.")
 
+        # Keep the conversation lifecycle aligned with the meeting.
+        await self._sync_conversation_meeting_state(
+            completed,
+            meeting_requested=True,
+            meeting_status="completed",
+            conversation_stage="meeting_completed",
+        )
+
         return completed
+
 
     # --------------------------------------------------
     # VALIDATION

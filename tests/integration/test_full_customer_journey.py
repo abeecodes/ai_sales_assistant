@@ -30,25 +30,19 @@ from sales_assistant.modules.conversation.schemas import CustomerInformationData
 
 @pytest.mark.asyncio
 async def test_complete_customer_to_meeting_journey(db_session):
-    # --------------------------------------------------
-    # 1. Create an unidentified conversation
-    # --------------------------------------------------
-
+    # 1. Create unidentified conversation
     conversation = Conversation(
         status="active",
         channel="web",
         current_stage="initial",
+        metadata_json={},
     )
-
     db_session.add(conversation)
     await db_session.flush()
 
     conversation_id = conversation.id
 
-    # --------------------------------------------------
     # 2. Persist customer information
-    # --------------------------------------------------
-
     customer_information_service = CustomerInformationService(db_session)
 
     information = [
@@ -91,14 +85,12 @@ async def test_complete_customer_to_meeting_journey(db_session):
 
     await db_session.flush()
 
-    # --------------------------------------------------
     # 3. Verify customer contacts
-    # --------------------------------------------------
-
     contacts_result = await db_session.execute(
-        select(CustomerContact).where(CustomerContact.customer_id == customer.id)
+        select(CustomerContact).where(
+            CustomerContact.customer_id == customer.id
+        )
     )
-
     contacts = contacts_result.scalars().all()
 
     assert len(contacts) == 2
@@ -107,21 +99,14 @@ async def test_complete_customer_to_meeting_journey(db_session):
         "phone",
     }
 
-    # --------------------------------------------------
     # 4. Create and link lead
-    # --------------------------------------------------
-
     lead_service = LeadManagementService(db_session)
-
     lead = await lead_service.ensure_lead(conversation_id)
 
     assert lead is not None
     assert lead.customer_id == customer.id
 
-    # --------------------------------------------------
     # 5. Add conversation qualifications
-    # --------------------------------------------------
-
     qualification_data = [
         ("business_activity", "Software consultancy"),
         ("license_requirement", "Professional license"),
@@ -132,34 +117,27 @@ async def test_complete_customer_to_meeting_journey(db_session):
     ]
 
     for topic, value in qualification_data:
-        qualification = ConversationQualification(
-            conversation_id=conversation_id,
-            topic=topic,
-            value=value,
-            status="confirmed",
-            confidence_score=0.98,
+        db_session.add(
+            ConversationQualification(
+                conversation_id=conversation_id,
+                topic=topic,
+                value=value,
+                status="confirmed",
+                confidence_score=0.98,
+            )
         )
-
-        db_session.add(qualification)
 
     await db_session.flush()
 
-    # --------------------------------------------------
     # 6. Synchronise qualifications to lead
-    # --------------------------------------------------
-
     await lead_service.sync_conversation_qualifications(conversation_id)
-
     await db_session.flush()
 
     assert lead.business_activity == "Software consultancy"
     assert lead.jurisdiction == "mainland"
 
-    # --------------------------------------------------
     # 7. Request customer consultation
-    # --------------------------------------------------
     meeting_management_service = MeetingManagementService(db_session)
-
     handoff_service = MeetingHandoffService(db_session)
 
     preferred_datetime = datetime.now(UTC) + timedelta(days=3)
@@ -180,11 +158,10 @@ async def test_complete_customer_to_meeting_journey(db_session):
     assert meeting.lead_id == lead.id
     assert meeting.conversation_id == conversation_id
     assert meeting.status == "requested"
+    assert meeting.timezone == "Asia/Dubai"
+    assert meeting.duration_minutes == 30
 
-    # --------------------------------------------------
     # 8. Confirm meeting
-    # --------------------------------------------------
-
     scheduled_datetime = datetime.now(UTC) + timedelta(days=4)
 
     confirmed_meeting = await meeting_management_service.confirm_meeting(
@@ -196,37 +173,21 @@ async def test_complete_customer_to_meeting_journey(db_session):
     )
 
     assert confirmed_meeting.status == "confirmed"
-    assert confirmed_meeting.executive_name == ("Dubai Business Consultant")
+    assert confirmed_meeting.executive_name == "Dubai Business Consultant"
 
-    # --------------------------------------------------
-    # 9. Verify persisted database relationships
-    # --------------------------------------------------
-
+    # 9. Verify persisted database relationships and meeting state
     await db_session.commit()
 
     stored_conversation = await db_session.get(
         Conversation,
         conversation_id,
     )
-
-    stored_customer = await db_session.get(
-        Customer,
-        customer.id,
-    )
-
-    stored_lead = await db_session.get(
-        Lead,
-        lead.id,
-    )
-
-    stored_meeting = await db_session.get(
-        Meeting,
-        meeting.id,
-    )
+    stored_customer = await db_session.get(Customer, customer.id)
+    stored_lead = await db_session.get(Lead, lead.id)
+    stored_meeting = await db_session.get(Meeting, meeting.id)
 
     assert stored_conversation.customer_id == stored_customer.id
     assert stored_conversation.lead_id == stored_lead.id
-
     assert stored_lead.customer_id == stored_customer.id
 
     assert stored_meeting.customer_id == stored_customer.id
@@ -234,12 +195,13 @@ async def test_complete_customer_to_meeting_journey(db_session):
     assert stored_meeting.conversation_id == conversation_id
     assert stored_meeting.status == "confirmed"
 
-    assert stored_conversation.metadata_json["sales_handoff"]["meeting_requested"] is True
+    meeting_state = stored_conversation.metadata_json["meeting_state"]
 
-    # --------------------------------------------------
+    assert meeting_state["meeting_requested"] is True
+    assert meeting_state["meeting_status"] == "confirmed"
+    assert meeting_state["meeting_id"] == str(meeting.id)
+
     # 10. Cancel the confirmed meeting
-    # --------------------------------------------------
-
     cancelled_meeting = await meeting_management_service.cancel_meeting(
         meeting_id=meeting.id,
         internal_notes="Customer requested cancellation.",
@@ -247,21 +209,20 @@ async def test_complete_customer_to_meeting_journey(db_session):
 
     assert cancelled_meeting.status == "cancelled"
 
+    await db_session.commit()
     await db_session.refresh(lead)
     await db_session.refresh(stored_conversation)
 
     # All six qualifications were synchronised earlier.
     assert lead.status == "qualified"
 
-    handoff_metadata = stored_conversation.metadata_json["sales_handoff"]
+    meeting_state = stored_conversation.metadata_json["meeting_state"]
 
-    assert handoff_metadata["meeting_requested"] is False
-    assert handoff_metadata["meeting_status"] == "cancelled"
+    assert meeting_state["meeting_requested"] is False
+    assert meeting_state["meeting_status"] == "cancelled"
+    assert meeting_state["meeting_id"] == str(meeting.id)
 
-    # --------------------------------------------------
-    # 11. Rebook a new meeting
-    # --------------------------------------------------
-
+    # 11. Rebook a new meeting after cancellation
     new_preferred_datetime = datetime.now(UTC) + timedelta(days=6)
 
     rebooked_meeting = await handoff_service.request_sales_consultation(
@@ -278,10 +239,7 @@ async def test_complete_customer_to_meeting_journey(db_session):
     assert rebooked_meeting.id != meeting.id
     assert rebooked_meeting.status == "requested"
 
-    # --------------------------------------------------
     # 12. Confirm the rebooked meeting
-    # --------------------------------------------------
-
     final_scheduled_datetime = datetime.now(UTC) + timedelta(days=7)
 
     final_meeting = await meeting_management_service.confirm_meeting(
@@ -294,10 +252,7 @@ async def test_complete_customer_to_meeting_journey(db_session):
 
     assert final_meeting.status == "confirmed"
 
-    # --------------------------------------------------
     # 13. Verify final persisted state
-    # --------------------------------------------------
-
     await db_session.commit()
 
     await db_session.refresh(lead)
@@ -316,8 +271,8 @@ async def test_complete_customer_to_meeting_journey(db_session):
 
     assert lead.status == "meeting_scheduled"
 
-    final_handoff = stored_conversation.metadata_json["sales_handoff"]
+    final_state = stored_conversation.metadata_json["meeting_state"]
 
-    assert final_handoff["meeting_requested"] is True
-    assert final_handoff["meeting_status"] == "requested"
-    assert final_handoff["meeting_id"] == str(rebooked_meeting.id)
+    assert final_state["meeting_requested"] is True
+    assert final_state["meeting_status"] == "confirmed"
+    assert final_state["meeting_id"] == str(rebooked_meeting.id)

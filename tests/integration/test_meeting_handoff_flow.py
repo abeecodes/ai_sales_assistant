@@ -122,12 +122,11 @@ async def test_meeting_request_updates_conversation_handoff_metadata(
     await db_session.commit()
     await db_session.refresh(conversation)
 
-    handoff = conversation.metadata_json["sales_handoff"]
+    meeting_state = conversation.metadata_json["meeting_state"]
 
-    assert handoff["consultation_accepted"] is True
-    assert handoff["meeting_requested"] is True
-    assert handoff["meeting_id"] == str(meeting.id)
-    assert handoff["meeting_status"] == "requested"
+    assert meeting_state["consultation_accepted"] is True
+    assert meeting_state["meeting_requested"] is True
+    assert meeting_state["meeting_id"] == str(meeting.id)
 
     assert conversation.current_stage == "meeting_requested"
 
@@ -138,42 +137,41 @@ async def test_meeting_request_updates_conversation_handoff_metadata(
 
 
 @pytest.mark.asyncio
-async def test_duplicate_active_meeting_request_is_rejected(
+async def test_duplicate_active_meeting_request_returns_existing_meeting(
     db_session,
     sales_context,
     meeting_handoff_service,
 ):
     customer, lead, conversation = sales_context
+    preferred_datetime = future_meeting_datetime()
 
     first_meeting = await meeting_handoff_service.request_sales_consultation(
         conversation_id=conversation.id,
         customer_id=customer.id,
         lead_id=lead.id,
-        preferred_datetime=future_meeting_datetime(),
+        preferred_datetime=preferred_datetime,
         meeting_method="google_meet",
     )
 
     await db_session.commit()
 
-    with pytest.raises(
-        ValueError,
-        match="A meeting request already exists",
-    ):
-        await meeting_handoff_service.request_sales_consultation(
-            conversation_id=conversation.id,
-            customer_id=customer.id,
-            lead_id=lead.id,
-            preferred_datetime=future_meeting_datetime(),
-            meeting_method="phone",
-        )
+    second_meeting = await meeting_handoff_service.request_sales_consultation(
+        conversation_id=conversation.id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=preferred_datetime,
+        meeting_method="google_meet",
+    )
+
+    assert second_meeting.id == first_meeting.id
 
     result = await db_session.execute(
-        select(func.count()).select_from(Meeting).where(Meeting.conversation_id == conversation.id)
+        select(func.count())
+        .select_from(Meeting)
+        .where(Meeting.conversation_id == conversation.id)
     )
 
     assert result.scalar_one() == 1
-    assert first_meeting.status == "requested"
-
 
 # ---------------------------------------------------------
 # Cancellation and retry

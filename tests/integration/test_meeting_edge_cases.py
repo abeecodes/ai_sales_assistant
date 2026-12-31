@@ -54,31 +54,34 @@ async def sales_context(db_session):
 
 
 @pytest.mark.asyncio
-async def test_duplicate_active_meeting_request_is_rejected(
+async def test_duplicate_active_meeting_request_returns_existing_meeting(
     db_session,
     sales_context,
 ):
     customer, lead, conversation = sales_context
-
     handoff_service = MeetingHandoffService(db_session)
 
-    await handoff_service.request_sales_consultation(
+    preferred_datetime = datetime.now(UTC) + timedelta(days=3)
+
+    first_meeting = await handoff_service.request_sales_consultation(
         conversation_id=conversation.id,
         customer_id=customer.id,
         lead_id=lead.id,
-        preferred_datetime=datetime.now(UTC) + timedelta(days=3),
+        preferred_datetime=preferred_datetime,
         meeting_method="google_meet",
     )
 
-    with pytest.raises(ValueError):
-        await handoff_service.request_sales_consultation(
-            conversation_id=conversation.id,
-            customer_id=customer.id,
-            lead_id=lead.id,
-            preferred_datetime=datetime.now(UTC) + timedelta(days=4),
-            meeting_method="phone",
-        )
+    await db_session.flush()
 
+    second_meeting = await handoff_service.request_sales_consultation(
+        conversation_id=conversation.id,
+        customer_id=customer.id,
+        lead_id=lead.id,
+        preferred_datetime=preferred_datetime,
+        meeting_method="google_meet",
+    )
+
+    assert second_meeting.id == first_meeting.id
 
 # --------------------------------------------------
 # 2. Rebooking after cancellation

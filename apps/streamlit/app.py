@@ -7,6 +7,8 @@ from uuid import UUID
 
 import httpx
 import streamlit as st
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 
 # --------------------------------------------------
@@ -58,6 +60,9 @@ if "customer_id" not in st.session_state:
 
 if "lead_id" not in st.session_state:
     st.session_state.lead_id = None
+
+if "booking_calendar_visible" not in st.session_state:
+    st.session_state.booking_calendar_visible = False
 
 
 # --------------------------------------------------
@@ -112,8 +117,7 @@ def load_conversation(conversation_id: str) -> None:
         "GET",
         f"{CONVERSATION_ENDPOINT}/{conversation_id}/history",
     )
-    st.session_state.customer_id = result.get("customer_id")
-    st.session_state.lead_id = result.get("lead_id")
+
     messages = []
 
     for item in result.get("messages", []):
@@ -128,24 +132,31 @@ def load_conversation(conversation_id: str) -> None:
 
         metadata = item.get("message_metadata") or {}
 
-        messages.append(
-            {
-                "role": role,
-                "content": item["content"],
-                "sources": metadata.get(
-                    "sources",
-                    metadata.get("retrieval_sources", []),
-                ),
-            }
-        )
+        messages.append({
+            "role": role,
+            "content": item["content"],
+            "sources": metadata.get(
+                "sources",
+                metadata.get("retrieval_sources", []),
+            ),
+        })
 
     st.session_state.messages = messages
-    st.session_state.conversation_state = result
-    state = result["state"]
+
+    st.session_state.customer_id = result.get("customer_id")
+    st.session_state.lead_id = result.get("lead_id")
+
+    # Fetch the actual conversation state separately.
+    state = api_request(
+        "GET",
+        f"{CONVERSATION_ENDPOINT}/{conversation_id}",
+    )
+
+    st.session_state.conversation_state = state
     st.session_state.customer_id = state.get("customer_id")
     st.session_state.lead_id = state.get("lead_id")
-    st.session_state.loaded_conversation_id = conversation_id
 
+    st.session_state.loaded_conversation_id = conversation_id
 
 def send_message(
     conversation_id: str,
@@ -162,6 +173,15 @@ def send_message(
         },
     )
 
+def assistant_requests_booking_slot(message: str) -> bool:
+    text = message.lower()
+
+    return (
+        ("date" in text and "time" in text)
+        or "preferred slot" in text
+        or "schedule the call" in text
+        or "when would you like" in text
+    )
 
 # --------------------------------------------------
 # Source display
@@ -413,7 +433,9 @@ if question:
                 )
 
                 st.session_state.conversation_state = result["state"]
-
+                st.session_state.booking_calendar_visible = (
+                    assistant_requests_booking_slot(answer)
+                )
                 st.markdown(answer)
                 display_sources(sources)
 
@@ -434,3 +456,113 @@ if question:
             except Exception as exc:
 
                 st.error(f"Unexpected error: {exc}")
+# --------------------------------------------------
+# Calendar-based preferred meeting slot
+# --------------------------------------------------
+
+if st.session_state.booking_calendar_visible:
+
+    st.divider()
+    st.subheader("Choose your preferred consultation slot")
+
+    dubai_tz = ZoneInfo("Asia/Dubai")
+    today = datetime.now(dubai_tz).date()
+    last_date = today + timedelta(days=9)
+
+    time_slots = []
+
+    for minutes in range(9 * 60, 21 * 60 + 1, 30):
+        hour = minutes // 60
+        minute = minutes % 60
+
+        slot = time(hour, minute)
+        time_slots.append(slot.strftime("%I:%M %p"))
+
+    with st.form("consultation_booking_form"):
+        selected_method = st.selectbox(
+            "Preferred consultation method",
+            options=["google_meet", "phone"],
+            format_func=lambda value: (
+                "Google Meet" if value == "google_meet" else "Phone Call"
+            ),
+        )
+
+        selected_date = st.date_input(
+            "Select preferred date",
+            value=today,
+            min_value=today,
+            max_value=last_date,
+            format="DD/MM/YYYY",
+        )
+
+        selected_time = st.selectbox(
+            "Select preferred time (Dubai time)",
+            time_slots,
+        )
+
+        submitted = st.form_submit_button(
+            "Confirm preferred slot",
+            use_container_width=True,
+        )
+
+        if submitted:
+            parsed_time = datetime.strptime(
+                selected_time,
+                "%I:%M %p",
+            ).time()
+
+            preferred_datetime = datetime.combine(
+                selected_date,
+                parsed_time,
+            ).replace(tzinfo=dubai_tz)
+
+            customer_id = st.session_state.get("customer_id")
+            lead_id = st.session_state.get("lead_id")
+
+            if not customer_id:
+                st.warning(
+                    "Please share your name and phone number or email "
+                    "in the chat before submitting your consultation request."
+                )
+                st.stop()
+
+            payload = {
+                "customer_id": customer_id,
+                "lead_id": lead_id,
+                "conversation_id": st.session_state.conversation_id,
+                "meeting_method": selected_method,
+                "preferred_datetime": preferred_datetime.isoformat(),
+                "timezone": "Asia/Dubai",
+                "duration_minutes": 30,
+                "customer_notes": "Preferred consultation slot selected through the calendar.",
+            }
+
+            with st.spinner("Submitting your consultation request..."):
+                try:
+                    result = api_request(
+                        "POST",
+                        f"{API_URL}/api/v1/meetings",
+                        payload,
+                    )
+
+                    st.session_state.messages.append({
+                        "role": "assistant",
+                        "content": (
+                            f"Your consultation request has been submitted. "
+                            f"Preferred slot: "
+                            f"{preferred_datetime.strftime('%d %B %Y at %I:%M %p')} "
+                            f"(Dubai time)."
+                        ),
+                    })
+
+                    st.session_state.booking_calendar_visible = False
+                    st.rerun()
+
+                except httpx.HTTPStatusError as exc:
+                    st.error(
+                        f"Booking API error: HTTP {exc.response.status_code}"
+                    )
+                    st.code(exc.response.text)
+
+                except httpx.RequestError:
+                    st.error("Unable to connect to the booking service.")

@@ -131,6 +131,7 @@ crawl_test_results*.json
 
 # Evaluation and diagnostic reports
 *_report.json
+*_result.txt
 *_comparison.json
 *_diagnostics.json
 *_summary.json

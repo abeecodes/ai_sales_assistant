@@ -361,6 +361,9 @@ class ConversationService:
             return
 
         try:
+            # Reload expired ORM attributes using the async session.
+            await self.session.refresh(qualification)
+
             await self.redis_repository.update_qualification(
                 conversation_id,
                 MemoryQualification(
@@ -376,12 +379,58 @@ class ConversationService:
                     updated_at=qualification.updated_at,
                 ),
             )
+
         except Exception:
             logger.exception(
                 "Failed to cache qualification. conversation_id=%s topic=%s",
                 conversation_id,
                 qualification.topic,
             )
+
+    async def _update_meeting_preferences(
+        self,
+        conversation,
+        intent,
+    ) -> None:
+        """Update meeting preferences and preserve changed values."""
+
+        metadata = dict(conversation.metadata_json or {})
+        meeting_state = dict(metadata.get("meeting_state", {}))
+
+        preference_history = list(
+            meeting_state.get("preference_history", [])
+        )
+
+        updates = {
+            "meeting_method": intent.meeting_method,
+            "preferred_datetime": intent.preferred_datetime,
+            "timezone_name": intent.timezone_name,
+        }
+
+        for field, new_value in updates.items():
+            if new_value is None:
+                continue
+
+            old_value = meeting_state.get(field)
+
+            if old_value is not None and str(old_value) != str(new_value):
+                preference_history.append({
+                    "field": field,
+                    "previous_value": old_value,
+                    "new_value": new_value,
+                    "is_correction": bool(intent.is_correction),
+                    "source": "customer_message",
+                })
+
+            meeting_state[field] = new_value
+
+        meeting_state["preference_history"] = preference_history
+        metadata["meeting_state"] = meeting_state
+
+        await self.conversation_repository.update_metadata(
+            conversation.id,
+            metadata,
+        )
 
     async def start_conversation(
         self,
@@ -600,6 +649,13 @@ class ConversationService:
             return next_question
 
         if decision.action == "offer_consultation":
+            # A proactive consultation offer is allowed only after all six
+            # qualification topics have been provided or confirmed. A
+            # customer-initiated handoff is handled separately in
+            # _process_meeting_intent and is not blocked by this gate.
+            if next_topic is not None:
+                return DISCOVERY_QUESTIONS[next_topic]
+
             # Do not offer a consultation after the customer has declined.
             if meeting_state.get("consultation_rejected"):
                 return None
@@ -885,12 +941,11 @@ class ConversationService:
         meeting_state["handoff_in_progress"] = False
 
         metadata["meeting_state"] = meeting_state
-
+        await self._update_meeting_preferences(conversation, intent)
         await self.conversation_repository.update_metadata(
             conversation.id,
             metadata,
         )
-
         await self.session.commit()
 
         return (
